@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/mxschll/jellyfin-harmonie/main/Jellyfin.Plugin.Harmonie/banner.png",
     "versions": [
       {
+        "version": "1.14.3.2",
+        "changelog": "\n### Build\n\n- Bump taiki-e/install-action from 2.88.0 to 2.90.11 (#46) (746eb07)\n\n### Documentation\n\n- Install harmonie with Docker in the README (ecfd043)\n- Simplify README and settings text, drop refresh schedule details (c5b67ba)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/mxschll/jellyfin-harmonie/releases/download/v1.14.3/jellyfin-harmonie_1.14.3.2.zip",
+        "checksum": "242e783ec947aace755a8bc14b52aee4",
+        "timestamp": "2026-12-04T09:53:58Z"
+      },
+      {
+        "version": "1.14.3.1",
+        "changelog": "\n### Build\n\n- Bump taiki-e/install-action from 2.88.0 to 2.90.11 (#46) (746eb07)\n\n### Documentation\n\n- Install harmonie with Docker in the README (ecfd043)\n- Simplify README and settings text, drop refresh schedule details (c5b67ba)",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/mxschll/jellyfin-harmonie/releases/download/v1.14.3/jellyfin-harmonie_1.14.3.1.zip",
+        "checksum": "8f8b9bff91c3328d2bbb7242876eb601",
+        "timestamp": "2026-12-04T09:53:58Z"
+      },
+      {
+        "version": "1.14.3.0",
+        "changelog": "\n### Build\n\n- Bump taiki-e/install-action from 2.88.0 to 2.90.11 (#46) (746eb07)\n\n### Documentation\n\n- Install harmonie with Docker in the README (ecfd043)\n- Simplify README and settings text, drop refresh schedule details (c5b67ba)",
+        "targetAbi": "10.10.0.0",
+        "sourceUrl": "https://github.com/mxschll/jellyfin-harmonie/releases/download/v1.14.3/jellyfin-harmonie_1.14.3.0.zip",
+        "checksum": "33d00bc2fde23e6c3fca726bd4c460bb",
+        "timestamp": "2026-12-04T09:53:58Z"
+      },
+      {
         "version": "1.14.2.2",
         "changelog": "\n### Bug Fixes\n\n- Schedule playlist refresh tasks by wall clock so restarts cannot postpone them (8c33f6f)",
         "targetAbi": "12.0.0.0",
