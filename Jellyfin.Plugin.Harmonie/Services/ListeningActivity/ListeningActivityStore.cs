@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using Jellyfin.Plugin.Harmonie.Services.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -350,6 +351,60 @@ public sealed class ListeningActivityStore
             }
 
             result.Add(new OnRepeatTrack(itemId, reader.GetInt64(1), lastPlayed.Value));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns every listen the user finished inside the period, counted
+    /// or not, oldest first. Listening time falls back to the played span
+    /// for counted plays whose active time was not measured.
+    /// </summary>
+    internal IReadOnlyList<RewindListen> GetRewindListens(
+        Guid userId,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc)
+    {
+        if (userId == Guid.Empty)
+        {
+            return Array.Empty<RewindListen>();
+        }
+
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                item_id,
+                stopped_utc,
+                COALESCE(
+                    active_listen_ticks,
+                    CASE
+                        WHEN counted_as_play = 1
+                        THEN MAX(0, COALESCE(end_position_ticks, 0) - COALESCE(start_position_ticks, 0))
+                        ELSE 0
+                    END),
+                counted_as_play
+            FROM playback_events
+            WHERE user_id = $user_id
+                AND stopped_utc >= $from_utc
+                AND stopped_utc < $to_utc
+            ORDER BY stopped_utc;
+            """;
+        command.Parameters.AddWithValue("$user_id", FormatGuid(userId));
+        command.Parameters.AddWithValue("$from_utc", FormatDate(fromUtc));
+        command.Parameters.AddWithValue("$to_utc", FormatDate(toUtc));
+        using var reader = command.ExecuteReader();
+        var result = new List<RewindListen>();
+        while (reader.Read())
+        {
+            if (!Guid.TryParseExact(reader.GetString(0), "N", out var itemId)
+                || ReadDate(reader, 1) is not { } stopped)
+            {
+                continue;
+            }
+
+            result.Add(new RewindListen(itemId, stopped, reader.GetInt64(2), reader.GetInt64(3) != 0));
         }
 
         return result;

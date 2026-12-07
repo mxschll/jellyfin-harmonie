@@ -190,6 +190,39 @@ public sealed class StylePlaylistStateStoreTests : IDisposable
         to.UnheardPlaylistGuid = from.UnheardPlaylistGuid;
     }
 
+    [Fact]
+    public void A_rewind_is_found_by_its_video_token_and_counts_as_managed()
+    {
+        const string Token = "0F1E2D3C4B5A69788796A5B4C3D2E1F00F1E2D3C4B5A69788796A5B4C3D2E1F0";
+        const string OtherToken = "1F1E2D3C4B5A69788796A5B4C3D2E1F00F1E2D3C4B5A69788796A5B4C3D2E1F0";
+        var userId = Guid.NewGuid();
+        var playlistId = Guid.NewGuid();
+        var store = CreateStore();
+        store.Update(userId, state => state.Rewinds.Add(new RewindEntry
+        {
+            Year = 2026,
+            PlaylistGuid = playlistId.ToString("N"),
+            VideoToken = Token,
+        }));
+
+        var match = store.FindRewindByVideoToken(Token);
+
+        Assert.NotNull(match);
+        Assert.Equal(userId, match.Value.UserId);
+        Assert.Equal(2026, match.Value.Rewind.Year);
+        Assert.Null(store.FindRewindByVideoToken(OtherToken));
+        Assert.True(store.IsManagedPlaylist(playlistId));
+    }
+
+    [Fact]
+    public void A_rewind_without_a_token_matches_no_request()
+    {
+        var store = CreateStore();
+        store.Update(Guid.NewGuid(), state => state.Rewinds.Add(new RewindEntry { Year = 2026 }));
+
+        Assert.Null(store.FindRewindByVideoToken(string.Empty));
+    }
+
     private StylePlaylistStateStore CreateStore()
         => new(new JellyfinFakes.FakeApplicationPaths(_directory), NullLogger<StylePlaylistStateStore>.Instance);
 

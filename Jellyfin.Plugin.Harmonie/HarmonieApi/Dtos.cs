@@ -456,8 +456,8 @@ public class ScanState
 
 /// <summary>
 /// Slim track record returned by <c>GET /api/v1/tracks/resolve</c>.
-/// harmonie returns the full track row but the plugin only consumes the
-/// id.
+/// harmonie returns the full track row; the plugin reads only these
+/// fields.
 /// </summary>
 public class ResolvedTrack
 {
@@ -478,4 +478,7 @@ public class ResolvedTrack
 
     [JsonPropertyName("styles")]
     public List<StyleScore> Styles { get; set; } = new();
+
+    [JsonPropertyName("bpm")]
+    public double? Bpm { get; set; }
 }

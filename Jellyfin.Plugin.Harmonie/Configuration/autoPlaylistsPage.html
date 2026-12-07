@@ -115,6 +115,18 @@
                         <div class="fieldDescription">How far back to look for the tracks the playlist is built around. Favorites and playlist additions count regardless of age. 1&ndash;365.</div>
                     </div>
 
+                    <h3>Rewind</h3>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableRewindPlaylists" name="EnableRewindPlaylists" type="checkbox" is="emby-checkbox" />
+                            <span>Enable Rewind playlists</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            One playlist per user and year with the tracks they played most, built in December and completed after the year ends. The playlist description links to a video of the year. Anyone who has the link can download the video without signing in.
+                        </div>
+                    </div>
+
                     <div style="margin-top: 2.5em;">
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Save</span>
@@ -165,6 +177,8 @@
                             document.querySelector('#PersonalMixVariation').value = readVariation(config, 'PersonalMixVariation');
                             document.querySelector('#EnableUnheardPlaylists').checked =
                                 config.EnableUnheardPlaylists === undefined ? true : !!config.EnableUnheardPlaylists;
+                            document.querySelector('#EnableRewindPlaylists').checked =
+                                config.EnableRewindPlaylists === undefined ? true : !!config.EnableRewindPlaylists;
                             document.querySelector('#UnheardPlaylistN').value = config.UnheardPlaylistN || 30;
                             document.querySelector('#UnheardPlaylistDays').value = config.UnheardPlaylistDays || 90;
                             Dashboard.hideLoadingMsg();
@@ -190,6 +204,7 @@
                                 parseInt(document.querySelector('#StylePlaylistN').value, 10) || 20;
                             config.PersonalMixVariation = parseVariation('PersonalMixVariation');
                             config.EnableUnheardPlaylists = document.querySelector('#EnableUnheardPlaylists').checked;
+                            config.EnableRewindPlaylists = document.querySelector('#EnableRewindPlaylists').checked;
                             config.UnheardPlaylistN =
                                 parseInt(document.querySelector('#UnheardPlaylistN').value, 10) || 30;
                             config.UnheardPlaylistDays =

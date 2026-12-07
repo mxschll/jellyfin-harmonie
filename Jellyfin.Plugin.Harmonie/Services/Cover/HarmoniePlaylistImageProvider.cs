@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,7 +23,7 @@ namespace Jellyfin.Plugin.Harmonie.Services.Cover;
 ///
 ///   1. Title-prefixed playlists ([RADIO], [DRIFT], [MIX]). Identified
 ///      by name via <see cref="HarmoniePlaylistFilter.TryGetOptions"/>.
-///   2. Personal Mix, On Repeat and Unheard playlists. These have no
+///   2. Personal Mix, On Repeat, Unheard and Rewind playlists. These have no
 ///      name prefix; we look up the playlist GUID in
 ///      <see cref="StylePlaylistStateStore"/> to decide whether they're
 ///      plugin-managed.
@@ -49,6 +50,7 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
         PersonalMix,
         OnRepeat,
         Unheard,
+        Rewind,
     }
 
     public string Name => "Harmonie";
@@ -63,7 +65,8 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
         return HarmoniePlaylistFilter.TryGetOptions(playlist) is not null
             || _styleStore.FindSlotByPlaylistId(playlist.Id) is not null
             || _styleStore.IsOnRepeatPlaylist(playlist.Id)
-            || _styleStore.IsUnheardPlaylist(playlist.Id);
+            || _styleStore.IsUnheardPlaylist(playlist.Id)
+            || _styleStore.FindRewindByPlaylistId(playlist.Id) is not null;
     }
 
     public IEnumerable<ImageType> GetSupportedImages(BaseItem item)
@@ -96,6 +99,7 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
                 {
                     CoverKind.PersonalMix => _painter.RenderPersonalMix(spec.Title, spec.Badge, spec.Color),
                     CoverKind.OnRepeat => _painter.RenderOnRepeat(spec.Badge, spec.Color),
+                    CoverKind.Rewind => _painter.RenderRewind(spec.Title, spec.Badge, spec.Color),
                     _ => _painter.RenderPrimary(spec.Title, spec.Badge, spec.Color),
                 },
                 ImageType.Backdrop => _painter.RenderBackdrop(spec.Color),
@@ -162,6 +166,15 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
                 Badge: "AUTO",
                 Color: new SKColor(0x2C, 0x6E, 0x6A),
                 Kind: CoverKind.Unheard);
+        }
+
+        if (_styleStore.FindRewindByPlaylistId(playlist.Id) is { } rewind)
+        {
+            return new CoverSpec(
+                Title: rewind.Year.ToString(CultureInfo.InvariantCulture),
+                Badge: "AUTO",
+                Color: new SKColor(0x4A, 0x1F, 0xB8),
+                Kind: CoverKind.Rewind);
         }
 
         // Title-prefixed playlists go through the parser so we honour

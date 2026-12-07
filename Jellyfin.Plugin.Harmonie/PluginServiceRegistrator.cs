@@ -2,6 +2,7 @@ using Jellyfin.Plugin.Harmonie.HarmonieApi;
 using Jellyfin.Plugin.Harmonie.Services;
 using Jellyfin.Plugin.Harmonie.Services.Cover;
 using Jellyfin.Plugin.Harmonie.Services.ListeningActivity;
+using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using Jellyfin.Plugin.Harmonie.Services.Storage;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Library;
@@ -35,6 +36,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<StylePlaylistService>();
         serviceCollection.AddSingleton<OnRepeatPlaylistService>();
         serviceCollection.AddSingleton<UnheardPlaylistService>();
+        serviceCollection.AddSingleton<RewindPlaylistService>();
 
         // Register PlaylistAutoRefreshService as a singleton AND as the
         // hosted service backing it. Registering twice with the factory

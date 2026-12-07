@@ -79,6 +79,29 @@ public sealed class CoverPainter
     }
 
     /// <summary>
+    /// Renders a 1024×1024 primary cover for a Rewind playlist: "Rewind"
+    /// small at top, the year big underneath.
+    /// </summary>
+    public byte[] RenderRewind(string year, string badge, SKColor baseColor)
+    {
+        var (top, bottom) = CoverPalette.Gradient(baseColor);
+
+        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+
+        DrawBackground(canvas, top, bottom, info.Width, info.Height);
+        DrawBadge(canvas, badge);
+        DrawStackedTitle(canvas, "Rewind", year, info.Width, info.Height);
+        DrawWordmark(canvas, info.Width, info.Height);
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
+        return data.ToArray();
+    }
+
+    /// <summary>
     /// Renders a 1024×1024 primary cover for an On Repeat playlist: a
     /// large repeat-loop glyph as the visual focus with "On Repeat"
     /// beneath it. The glyph is drawn as vector paths so it matches the
@@ -514,7 +537,7 @@ public sealed class CoverPainter
         }
     }
 
-    private static SKTypeface LoadEmbeddedTypeface()
+    internal static SKTypeface LoadEmbeddedTypeface()
     {
         // Bundled OFL-licensed Inter Bold. Loaded once and cached.
         var assembly = Assembly.GetExecutingAssembly();
