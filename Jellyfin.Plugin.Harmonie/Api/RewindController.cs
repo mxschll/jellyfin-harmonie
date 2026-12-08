@@ -90,7 +90,7 @@ public class RewindController : ControllerBase
         }
 
         _rewindService.ForceNextRun();
-        _taskManager.QueueScheduledTask<RefreshRewindPlaylistsTask>();
+        _taskManager.QueueScheduledTask<BuildRewindPlaylistsTask>();
         return Accepted(new { status = "queued" });
     }
 }

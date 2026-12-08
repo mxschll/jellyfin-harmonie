@@ -14,22 +14,22 @@ namespace Jellyfin.Plugin.Harmonie.ScheduledTasks;
 /// twice a year, so the task runs weekly, and a run the server missed
 /// is made up the week after.
 /// </summary>
-public class RefreshRewindPlaylistsTask : IScheduledTask, IConfigurableScheduledTask
+public class BuildRewindPlaylistsTask : IScheduledTask, IConfigurableScheduledTask
 {
     private readonly RewindPlaylistService _rewindService;
-    private readonly ILogger<RefreshRewindPlaylistsTask> _logger;
+    private readonly ILogger<BuildRewindPlaylistsTask> _logger;
 
-    public RefreshRewindPlaylistsTask(
+    public BuildRewindPlaylistsTask(
         RewindPlaylistService rewindService,
-        ILogger<RefreshRewindPlaylistsTask> logger)
+        ILogger<BuildRewindPlaylistsTask> logger)
     {
         _rewindService = rewindService;
         _logger = logger;
     }
 
-    public string Name => "Refresh Harmonie Rewind Playlists";
+    public string Name => "Build Harmonie Rewind Playlists";
 
-    public string Key => "HarmonieRefreshRewind";
+    public string Key => "HarmonieBuildRewind";
 
     public string Description =>
         "Build the per-user Rewind playlists and videos for the year.";
@@ -49,10 +49,10 @@ public class RefreshRewindPlaylistsTask : IScheduledTask, IConfigurableScheduled
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Starting Harmonie Rewind refresh.");
+        _logger.LogInformation("Starting Harmonie Rewind build.");
         progress.Report(0);
         await _rewindService.RefreshAllAsync(cancellationToken).ConfigureAwait(false);
         progress.Report(100);
-        _logger.LogInformation("Harmonie Rewind refresh complete.");
+        _logger.LogInformation("Harmonie Rewind build complete.");
     }
 }
