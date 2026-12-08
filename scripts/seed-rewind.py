@@ -7,6 +7,10 @@ listening database. Run it again to replace the seeded events; real
 listens are never touched.
 
     scripts/seed-rewind.py --api-key KEY --password PASSWORD
+
+To decide what the Rewind shows, name tracks by title: --top ranks them
+first in the given order, --skip leaves them unplayed, and --peak-track
+puts all listens of one track into the busiest month.
 """
 
 import argparse
@@ -58,6 +62,9 @@ def main():
     parser.add_argument("--year", type=int, default=dt.date.today().year)
     parser.add_argument("--listens", type=int, default=6000)
     parser.add_argument("--since-month", type=int, default=1, help="first month with listens, to try a Rewind that starts part way through the year")
+    parser.add_argument("--top", default="", help="comma-separated titles to rank first, most played first")
+    parser.add_argument("--skip", default="", help="comma-separated titles to leave unplayed")
+    parser.add_argument("--peak-track", help="title of the track played only in the busiest month")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     args = parser.parse_args()
 
@@ -72,15 +79,33 @@ def main():
 
     query = urllib.parse.urlencode({"userId": user["Id"], "IncludeItemTypes": "Audio", "Recursive": "true"})
     tracks = [
-        (uuid.UUID(item["Id"]).hex, item["RunTimeTicks"])
+        (uuid.UUID(item["Id"]).hex, item["RunTimeTicks"], item["Name"])
         for item in call(args.url, args.api_key, "GET", f"/Items?{query}")["Items"]
         if item.get("RunTimeTicks")
     ]
     if not tracks:
         raise SystemExit(f"{args.user} sees no audio tracks")
 
+    def find(title):
+        wanted = title.strip().casefold()
+        matches = [t for t in tracks if t[2].casefold() == wanted] or [
+            t for t in tracks if t[2].casefold().startswith(wanted)
+        ]
+        if len(matches) != 1:
+            names = ", ".join(sorted(t[2] for t in matches)) or "none"
+            parser.error(f"title {title!r} must match one track; found: {names}")
+        return matches[0]
+
+    def titles(value):
+        return [find(title) for title in value.split(",") if title.strip()]
+
+    top = titles(args.top)
+    skipped_tracks = titles(args.skip)
+    peak_track = find(args.peak_track) if args.peak_track else None
+
     rng = random.Random(args.year)
     rng.shuffle(tracks)
+    tracks = top + [t for t in tracks if t not in top and t not in skipped_tracks]
     # A few favourites carry most of the plays, as in real listening.
     track_weights = [1 / (rank + 1) ** 0.9 for rank in range(len(tracks))]
 
@@ -91,11 +116,14 @@ def main():
     if not days:
         parser.error(f"--since-month {args.since_month} of {args.year} has not started yet")
     day_weights = [MONTH_WEIGHTS[day.month - 1] for day in days]
+    peak_days = [day for day, weight in zip(days, day_weights) if weight == max(day_weights)]
 
     rows = []
     for _ in range(args.listens):
-        item_id, duration = rng.choices(tracks, track_weights)[0]
-        stopped = rng.choice(rng.choices(days, day_weights)) + dt.timedelta(seconds=rng.randrange(7 * 3600, 23 * 3600))
+        track = rng.choices(tracks, track_weights)[0]
+        item_id, duration, _ = track
+        day = rng.choice(peak_days) if track == peak_track else rng.choices(days, day_weights)[0]
+        stopped = day + dt.timedelta(seconds=rng.randrange(7 * 3600, 23 * 3600))
         skipped = rng.random() < 0.12
         listened = rng.randrange(5, 25) * TICKS_PER_SECOND if skipped else duration
         rows.append((
