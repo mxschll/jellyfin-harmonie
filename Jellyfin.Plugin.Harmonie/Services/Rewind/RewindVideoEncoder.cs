@@ -28,7 +28,7 @@ internal static class RewindVideoEncoder
     internal const int FramesPerSecond = 30;
 
     /// <summary>
-    /// Matches the length of the wipe between scenes.
+    /// Starts with the wipe between scenes and ends just after it.
     /// </summary>
     private const double CrossfadeSeconds = 1.5;
 
@@ -136,34 +136,69 @@ internal static class RewindVideoEncoder
             ?? throw new InvalidOperationException("ffmpeg did not start.");
         var errors = process.StandardError.ReadToEndAsync(ct);
 
-        using var kill = ct.Register(() =>
+        // Killing ffmpeg also frees a frame write that is blocked on a
+        // full pipe, which would otherwise never see the cancellation.
+        using var kill = ct.Register(() => Kill(process));
+        try
         {
             try
             {
-                process.Kill(entireProcessTree: true);
+                await Task.Run(() => WriteFrames(painter, process.StandardInput.BaseStream, ct), ct).ConfigureAwait(false);
+                process.StandardInput.Close();
             }
-            catch (InvalidOperationException)
+            catch (IOException)
+            {
+                // ffmpeg closed its input early; its exit code and
+                // stderr below say why. A kill on cancellation breaks
+                // the pipe the same way, so that is checked first.
+                ct.ThrowIfCancellationRequested();
+            }
+
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            var error = await errors.ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return new RewindEncodeResult(process.ExitCode == 0 && File.Exists(outputPath), error.Trim());
+        }
+        catch (OperationCanceledException)
+        {
+            // Wait for the killed ffmpeg to let go of the output file,
+            // so the caller can remove it.
+            Kill(process);
+            using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                await process.WaitForExitAsync(patience.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
             {
             }
-        });
 
-        try
-        {
-            await Task.Run(() => WriteFrames(painter, process.StandardInput.BaseStream, ct), ct).ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            // ffmpeg closed its input early; its exit code and stderr
-            // below say why.
+            throw;
         }
         finally
         {
-            process.StandardInput.Close();
+            // Covers every other way out, such as a drawing error.
+            Kill(process);
         }
+    }
 
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
-        var error = await errors.ConfigureAwait(false);
-        return new RewindEncodeResult(process.ExitCode == 0 && File.Exists(outputPath), error.Trim());
+    private static void Kill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException
+            or System.ComponentModel.Win32Exception
+            or NotSupportedException
+            or AggregateException)
+        {
+            // Already gone, or it cannot be killed; either way there is
+            // nothing more to do, and a cancellation callback must not throw.
+        }
     }
 
     internal static IReadOnlyList<string> BuildArguments(

@@ -83,7 +83,15 @@ internal sealed class RewindArt : IDisposable
 
             while (width > maxWidth && text.Length > 1)
             {
-                text = text[..^(text.EndsWith(Ellipsis, StringComparison.Ordinal) ? 2 : 1)].TrimEnd() + Ellipsis;
+                var keep = text.Length - (text.EndsWith(Ellipsis, StringComparison.Ordinal) ? 2 : 1);
+
+                // Never leave half of a surrogate pair before the ellipsis.
+                if (keep > 0 && char.IsHighSurrogate(text[keep - 1]))
+                {
+                    keep--;
+                }
+
+                text = text[..keep].TrimEnd() + Ellipsis;
                 width = Measure(text, size, title);
             }
         }
@@ -255,13 +263,10 @@ internal sealed class RewindArt : IDisposable
 
     private static float MeasureRun(string run, SKTypeface typeface, float size)
     {
-#if NET8_0
-        using var paint = new SKPaint { Typeface = typeface, TextSize = size };
-        return paint.MeasureText(run);
-#else
+        // Measured through glyphs with the font that draws the run:
+        // SkiaSharp 2.88 has no SKFont.MeasureText(string).
         using var font = CreateFont(typeface, size);
-        return font.MeasureText(run);
-#endif
+        return font.MeasureText(typeface.GetGlyphs(run));
     }
 
     /// <summary>

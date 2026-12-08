@@ -38,7 +38,7 @@ Test builds are versioned `X.Y.9nn`, with `X.Y` taken from the latest release. J
 
 ## REST endpoints
 
-All under `/Plugins/Harmonie`, all require an authenticated Jellyfin user.
+All under `/Plugins/Harmonie`. All require an authenticated Jellyfin user except the Rewind video download, which accepts anyone who holds its link.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -48,6 +48,18 @@ All under `/Plugins/Harmonie`, all require an authenticated Jellyfin user.
 | `POST` | `/Scan?force=true\|false` | Trigger a scan. |
 | `POST` | `/Playlists/{playlistId}/Refresh` | Refresh a single smart playlist. |
 | `GET` | `/PathSuggestions` | Library paths from harmonie and Jellyfin, for the path-mappings UI. |
+| `GET` | `/Rewind/{token}/{fileName}` | Download a Rewind video. No sign-in; the token is the credential. |
+| `POST` | `/Rewind/Rebuild` | Queue a run of the Rewind task that rebuilds every user's current Rewind. Administrators only. |
+
+## Rewind
+
+`tools/RewindPreview` renders the Rewind video from a music folder with made-up listening numbers, so the design can be checked without a server:
+
+```bash
+dotnet run --project tools/RewindPreview -- /path/to/music rewind.mp4 frames
+```
+
+`scripts/seed-rewind.py` creates a demo user on a local server and writes a year of made-up listens for it into the listening database. Run the Rewind task or call `/Rewind/Rebuild` afterwards.
 
 ## Track matching
 

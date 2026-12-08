@@ -11,7 +11,7 @@ using SkiaSharp;
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: RewindPreview <music-folder> <output.mp4> [frames-folder]");
+    Console.Error.WriteLine("usage: RewindPreview <music-folder> <output.mp4> [frames-folder] [since-month]");
     return 1;
 }
 
@@ -105,6 +105,7 @@ if (framesFolder is not null)
 
 var watch = Stopwatch.StartNew();
 var result = await RewindVideoEncoder.EncodeAsync("ffmpeg", stats, output, withAudio: true, CancellationToken.None);
+Directory.Delete(work, recursive: true);
 Console.WriteLine(result.Succeeded
     ? $"Wrote {output} in {watch.Elapsed.TotalSeconds:0.0}s ({new FileInfo(output).Length / 1024} KB)"
     : $"ffmpeg failed: {result.Error}");
@@ -112,7 +113,7 @@ return result.Succeeded ? 0 : 1;
 
 static string Run(string program, params string[] arguments)
 {
-    var startInfo = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true };
+    var startInfo = new ProcessStartInfo(program) { RedirectStandardOutput = true };
     foreach (var argument in arguments)
     {
         startInfo.ArgumentList.Add(argument);

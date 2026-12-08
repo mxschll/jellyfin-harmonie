@@ -37,6 +37,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<OnRepeatPlaylistService>();
         serviceCollection.AddSingleton<UnheardPlaylistService>();
         serviceCollection.AddSingleton<RewindPlaylistService>();
+        serviceCollection.AddSingleton<HarmonieCleanupService>();
 
         // Register PlaylistAutoRefreshService as a singleton AND as the
         // hosted service backing it. Registering twice with the factory

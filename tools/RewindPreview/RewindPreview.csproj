@@ -4,7 +4,9 @@
     Standalone Rewind video preview; deliberately not part of the
     solution so it never affects plugin or CI builds. Renders the video
     from the tracks in a music folder with made-up listening numbers, so
-    the design can be checked without a Jellyfin server.
+    the design can be checked without a Jellyfin server. Run it in the
+    default Debug configuration: the plugin opens its internals to this
+    tool only in Debug builds.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

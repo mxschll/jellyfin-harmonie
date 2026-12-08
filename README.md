@@ -22,7 +22,6 @@ Jellyfin Harmonie generates playlists from your music library using audio simila
 **Upcoming**
 
 * **Discovery Mix:** a per-user playlist of unplayed or long-unheard tracks that match recent listening.
-* **Rewind:** a per-user summary of a listening period, like Spotify Wrapped.
 * **Forgotten favorites:** tracks once played heavily and unheard for a long time.
 
 ## Install
@@ -78,6 +77,12 @@ One playlist per user with the tracks they play on loop, longest unplayed first.
 ### Unheard
 
 One playlist per user with tracks they have never played, ranked by how close they sound to the tracks they play, favorite, and add to playlists most. At most three tracks per artist. Played tracks leave at the next refresh, and the playlist appears once five tracks qualify.
+
+### Rewind
+
+One playlist per user and year with the tracks they played most, up to 100. It is built in December from the year so far and completed after the year ends. It appears once the user has played five different tracks, and counts the listens recorded since the plugin was installed.
+
+The playlist description links to a video of the year: minutes listened, top artists, top tracks, the sound of the year and the busiest month, set to clips of those tracks. Anyone who has the link can download the video without signing in. Deleting the playlist ends the link and removes the video, and that year's Rewind stays deleted.
 
 ## Prefix playlists
 

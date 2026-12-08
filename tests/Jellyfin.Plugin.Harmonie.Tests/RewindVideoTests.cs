@@ -68,6 +68,25 @@ public sealed class RewindVideoTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("Your top artists", true)]
+    [InlineData("AISHA (Sco)", false)]
+    public void Centred_text_is_drawn_around_its_centre(string text, bool title)
+    {
+        const int Width = 1080;
+        using var art = new RewindArt();
+        using var surface = SKSurface.Create(new SKImageInfo(Width, 200));
+        surface.Canvas.Clear(SKColors.Black);
+
+        art.Text(surface.Canvas, text, Width / 2f, 150f, 84f, SKColors.White, align: RewindAlign.Center, title: title);
+
+        using var pixels = surface.PeekPixels();
+        var inked = Enumerable.Range(0, Width)
+            .Where(x => Enumerable.Range(0, 200).Any(y => pixels.GetPixelColor(x, y).Red > 128))
+            .ToList();
+        Assert.InRange((inked[0] + inked[^1]) / 2.0, (Width / 2.0) - 4, (Width / 2.0) + 4);
+    }
+
     [Fact]
     public void Each_scene_plays_the_music_it_is_about()
     {

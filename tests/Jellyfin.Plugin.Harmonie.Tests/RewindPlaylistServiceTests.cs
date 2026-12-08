@@ -15,6 +15,9 @@ namespace Jellyfin.Plugin.Harmonie.Tests;
 public sealed class RewindPlaylistServiceTests
 {
     private const string Token = "0F1E2D3C4B5A69788796A5B4C3D2E1F00F1E2D3C4B5A69788796A5B4C3D2E1F0";
+    private const string PlaylistGuid = "0db11edd9fb852bddbdd3498dfe607e0";
+
+    private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2027-01-01T03:00:05Z");
 
     [Fact]
     public void December_works_on_the_running_year()
@@ -30,9 +33,108 @@ public sealed class RewindPlaylistServiceTests
     }
 
     [Fact]
+    public void A_finished_year_runs_from_new_year_to_new_year_in_the_servers_zone()
+    {
+        var berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+
+        var (from, to) = RewindPlaylistService.Period(
+            2026,
+            isFinal: true,
+            DateTimeOffset.Parse("2027-07-15T04:00:00+02:00"),
+            berlin);
+
+        // Midnight in Berlin is 23:00 UTC the day before.
+        Assert.Equal(DateTimeOffset.Parse("2025-12-31T23:00:00Z"), from);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-31T23:00:00Z"), to);
+    }
+
+    [Fact]
+    public void A_running_year_ends_now()
+    {
+        var berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+        var now = DateTimeOffset.Parse("2026-12-07T04:00:00+01:00");
+
+        var (from, to) = RewindPlaylistService.Period(2026, isFinal: false, now, berlin);
+
+        Assert.Equal(DateTimeOffset.Parse("2025-12-31T23:00:00Z"), from);
+        Assert.Equal(now, to);
+    }
+
+    [Fact]
+    public void A_complete_build_is_kept()
+    {
+        var entry = Next(existing: null, isFinal: false, complete: true);
+
+        Assert.Equal(Now, entry.BuiltUtc);
+        Assert.False(entry.IsFinal);
+        Assert.Equal(0, entry.Attempts);
+        Assert.Equal(PlaylistGuid, entry.PlaylistGuid);
+        Assert.Equal(Token, entry.VideoToken);
+    }
+
+    [Fact]
+    public void A_build_whose_video_or_sound_failed_is_left_due_and_counted()
+    {
+        var entry = Next(existing: null, isFinal: false, complete: false);
+
+        Assert.Equal(default, entry.BuiltUtc);
+        Assert.Equal(1, entry.Attempts);
+        Assert.True(RewindPlaylistService.ShouldBuild(entry, playlistExists: true, targetIsFinal: false, force: false));
+    }
+
+    [Fact]
+    public void The_fifth_failed_build_is_kept_as_it_is()
+    {
+        var fourFailures = new RewindEntry { Year = 2026, Attempts = 4 };
+
+        var entry = Next(fourFailures, isFinal: false, complete: false);
+
+        Assert.Equal(Now, entry.BuiltUtc);
+        Assert.Equal(0, entry.Attempts);
+        Assert.False(RewindPlaylistService.ShouldBuild(entry, playlistExists: true, targetIsFinal: false, force: false));
+    }
+
+    [Fact]
+    public void A_complete_build_after_failures_clears_the_count()
+    {
+        var threeFailures = new RewindEntry { Year = 2026, Attempts = 3, AttemptsAreForFinal = true };
+
+        var entry = Next(threeFailures, isFinal: true, complete: true);
+
+        Assert.Equal(Now, entry.BuiltUtc);
+        Assert.True(entry.IsFinal);
+        Assert.Equal(0, entry.Attempts);
+    }
+
+    [Fact]
+    public void A_failed_final_build_after_a_good_december_build_is_tried_again()
+    {
+        var december = new RewindEntry { Year = 2026, BuiltUtc = DateTimeOffset.Parse("2026-12-01T03:00:00Z") };
+
+        var entry = Next(december, isFinal: true, complete: false);
+
+        Assert.False(entry.IsFinal);
+        Assert.Equal(default, entry.BuiltUtc);
+        Assert.Equal(1, entry.Attempts);
+        Assert.True(RewindPlaylistService.ShouldBuild(entry, playlistExists: true, targetIsFinal: true, force: false));
+    }
+
+    [Fact]
+    public void Failures_in_december_do_not_count_against_completing_the_year()
+    {
+        var fourDecemberFailures = new RewindEntry { Year = 2026, Attempts = 4 };
+
+        var entry = Next(fourDecemberFailures, isFinal: true, complete: false);
+
+        Assert.Equal(default, entry.BuiltUtc);
+        Assert.Equal(1, entry.Attempts);
+        Assert.True(entry.AttemptsAreForFinal);
+    }
+
+    [Fact]
     public void A_missing_rewind_is_built()
     {
-        Assert.True(RewindPlaylistService.ShouldBuild(existing: null, targetIsFinal: false, force: false));
+        Assert.True(RewindPlaylistService.ShouldBuild(existing: null, playlistExists: false, targetIsFinal: false, force: false));
     }
 
     [Fact]
@@ -40,8 +142,8 @@ public sealed class RewindPlaylistServiceTests
     {
         var built = new RewindEntry { Year = 2026, BuiltUtc = DateTimeOffset.Parse("2026-12-01T03:00:00Z") };
 
-        Assert.False(RewindPlaylistService.ShouldBuild(built, targetIsFinal: false, force: false));
-        Assert.True(RewindPlaylistService.ShouldBuild(built, targetIsFinal: false, force: true));
+        Assert.False(RewindPlaylistService.ShouldBuild(built, playlistExists: true, targetIsFinal: false, force: false));
+        Assert.True(RewindPlaylistService.ShouldBuild(built, playlistExists: true, targetIsFinal: false, force: true));
     }
 
     [Fact]
@@ -50,16 +152,26 @@ public sealed class RewindPlaylistServiceTests
         var december = new RewindEntry { Year = 2026, BuiltUtc = DateTimeOffset.Parse("2026-12-01T03:00:00Z") };
         var final = new RewindEntry { Year = 2026, IsFinal = true, BuiltUtc = DateTimeOffset.Parse("2027-01-01T03:00:00Z") };
 
-        Assert.True(RewindPlaylistService.ShouldBuild(december, targetIsFinal: true, force: false));
-        Assert.False(RewindPlaylistService.ShouldBuild(final, targetIsFinal: true, force: false));
+        Assert.True(RewindPlaylistService.ShouldBuild(december, playlistExists: true, targetIsFinal: true, force: false));
+        Assert.False(RewindPlaylistService.ShouldBuild(final, playlistExists: true, targetIsFinal: true, force: false));
     }
 
     [Fact]
-    public void A_rewind_whose_first_build_stopped_half_way_is_built_again()
+    public void A_rewind_that_was_never_built_to_the_end_is_due()
     {
         var interrupted = new RewindEntry { Year = 2026, PlaylistGuid = Guid.NewGuid().ToString("N"), VideoToken = Token };
 
-        Assert.True(RewindPlaylistService.ShouldBuild(interrupted, targetIsFinal: false, force: false));
+        Assert.True(RewindPlaylistService.ShouldBuild(interrupted, playlistExists: true, targetIsFinal: false, force: false));
+    }
+
+    [Fact]
+    public void A_rewind_whose_playlist_was_deleted_is_never_built_again()
+    {
+        var december = new RewindEntry { Year = 2026, BuiltUtc = DateTimeOffset.Parse("2026-12-01T03:00:00Z") };
+
+        Assert.False(RewindPlaylistService.ShouldBuild(december, playlistExists: false, targetIsFinal: false, force: false));
+        Assert.False(RewindPlaylistService.ShouldBuild(december, playlistExists: false, targetIsFinal: true, force: false));
+        Assert.False(RewindPlaylistService.ShouldBuild(december, playlistExists: false, targetIsFinal: true, force: true));
     }
 
     [Fact]
@@ -144,6 +256,9 @@ public sealed class RewindPlaylistServiceTests
 
         Assert.Null(sound);
     }
+
+    private static RewindEntry Next(RewindEntry? existing, bool isFinal, bool complete)
+        => RewindPlaylistService.NextEntry(existing, 2026, PlaylistGuid, Token, isFinal, complete, Now);
 
     private static RewindStats Stats() => new(
         Year: 2026,

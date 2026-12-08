@@ -50,7 +50,7 @@ public class RefreshRewindPlaylistsTask : IScheduledTask, IConfigurableScheduled
     {
         _logger.LogInformation("Starting Harmonie Rewind refresh.");
         progress.Report(0);
-        await _rewindService.RefreshAllAsync(force: false, cancellationToken).ConfigureAwait(false);
+        await _rewindService.RefreshAllAsync(cancellationToken).ConfigureAwait(false);
         progress.Report(100);
         _logger.LogInformation("Harmonie Rewind refresh complete.");
     }

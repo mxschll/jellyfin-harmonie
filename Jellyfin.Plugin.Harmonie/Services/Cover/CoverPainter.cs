@@ -60,46 +60,14 @@ public sealed class CoverPainter
     /// supertitle.
     /// </summary>
     public byte[] RenderPersonalMix(string styleLabel, string badge, SKColor baseColor)
-    {
-        var (top, bottom) = CoverPalette.Gradient(baseColor);
-
-        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var surface = SKSurface.Create(info);
-        var canvas = surface.Canvas;
-        canvas.Clear(SKColors.Black);
-
-        DrawBackground(canvas, top, bottom, info.Width, info.Height);
-        DrawBadge(canvas, badge);
-        DrawStackedTitle(canvas, "Personal Mix", styleLabel, info.Width, info.Height);
-        DrawWordmark(canvas, info.Width, info.Height);
-
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
-        return data.ToArray();
-    }
+        => RenderStacked("Personal Mix", styleLabel, badge, baseColor);
 
     /// <summary>
     /// Renders a 1024×1024 primary cover for a Rewind playlist: "Rewind"
     /// small at top, the year big underneath.
     /// </summary>
     public byte[] RenderRewind(string year, string badge, SKColor baseColor)
-    {
-        var (top, bottom) = CoverPalette.Gradient(baseColor);
-
-        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var surface = SKSurface.Create(info);
-        var canvas = surface.Canvas;
-        canvas.Clear(SKColors.Black);
-
-        DrawBackground(canvas, top, bottom, info.Width, info.Height);
-        DrawBadge(canvas, badge);
-        DrawStackedTitle(canvas, "Rewind", year, info.Width, info.Height);
-        DrawWordmark(canvas, info.Width, info.Height);
-
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
-        return data.ToArray();
-    }
+        => RenderStacked("Rewind", year, badge, baseColor);
 
     /// <summary>
     /// Renders a 1024×1024 primary cover for an On Repeat playlist: a
@@ -142,6 +110,25 @@ public sealed class CoverPainter
             DrawText(canvas, paint, Title, (info.Width - w) / 2f, baseline, TitleSize);
         }
 
+        DrawWordmark(canvas, info.Width, info.Height);
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
+        return data.ToArray();
+    }
+
+    private byte[] RenderStacked(string superTitle, string mainTitle, string badge, SKColor baseColor)
+    {
+        var (top, bottom) = CoverPalette.Gradient(baseColor);
+
+        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+
+        DrawBackground(canvas, top, bottom, info.Width, info.Height);
+        DrawBadge(canvas, badge);
+        DrawStackedTitle(canvas, superTitle, mainTitle, info.Width, info.Height);
         DrawWordmark(canvas, info.Width, info.Height);
 
         using var image = surface.Snapshot();

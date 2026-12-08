@@ -215,7 +215,7 @@ public sealed class StylePlaylistStateStoreTests : IDisposable
     }
 
     [Fact]
-    public void A_rewind_without_a_token_matches_no_request()
+    public void An_empty_token_matches_no_rewind()
     {
         var store = CreateStore();
         store.Update(Guid.NewGuid(), state => state.Rewinds.Add(new RewindEntry { Year = 2026 }));

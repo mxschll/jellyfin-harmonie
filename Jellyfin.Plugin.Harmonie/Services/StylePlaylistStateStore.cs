@@ -106,7 +106,22 @@ public class RewindEntry
     /// </summary>
     public bool IsFinal { get; set; }
 
+    /// <summary>
+    /// When the Rewind was last built to the end. Unset while a build
+    /// has not finished or is waiting to be tried again.
+    /// </summary>
     public DateTimeOffset BuiltUtc { get; set; }
+
+    /// <summary>
+    /// Builds so far whose video or sound profile failed.
+    /// </summary>
+    public int Attempts { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="Attempts"/> counts builds of the finished year
+    /// rather than builds made while the year was still running.
+    /// </summary>
+    public bool AttemptsAreForFinal { get; set; }
 
     public RewindEntry Clone() => new()
     {
@@ -115,6 +130,8 @@ public class RewindEntry
         VideoToken = VideoToken,
         IsFinal = IsFinal,
         BuiltUtc = BuiltUtc,
+        Attempts = Attempts,
+        AttemptsAreForFinal = AttemptsAreForFinal,
     };
 }
 
@@ -309,6 +326,23 @@ public class StylePlaylistStateStore
     }
 
     /// <summary>
+    /// Returns every user's Rewind entries.
+    /// </summary>
+    public IReadOnlyList<(Guid UserId, RewindEntry Rewind)> GetRewinds()
+    {
+        var rewinds = new List<(Guid UserId, RewindEntry Rewind)>();
+        foreach (var (userKey, state) in Load())
+        {
+            if (Guid.TryParseExact(userKey, "N", out var userId))
+            {
+                rewinds.AddRange(state.Rewinds.Select(rewind => (userId, rewind.Clone())));
+            }
+        }
+
+        return rewinds;
+    }
+
+    /// <summary>
     /// Returns the user and Rewind entry a video download token belongs
     /// to, or null. Every stored token is compared in constant time so a
     /// response time does not reveal how much of a guess matched.
@@ -326,8 +360,7 @@ public class StylePlaylistStateStore
         {
             foreach (var rewind in state.Rewinds)
             {
-                if (rewind.VideoToken.Length > 0
-                    && CryptographicOperations.FixedTimeEquals(candidate, Encoding.UTF8.GetBytes(rewind.VideoToken))
+                if (CryptographicOperations.FixedTimeEquals(candidate, Encoding.UTF8.GetBytes(rewind.VideoToken))
                     && Guid.TryParseExact(userKey, "N", out var userId))
                 {
                     match = (userId, rewind.Clone());

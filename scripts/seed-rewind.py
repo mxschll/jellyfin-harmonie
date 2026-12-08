@@ -88,6 +88,8 @@ def main():
     start = dt.datetime(args.year, args.since_month, 1, tzinfo=dt.timezone.utc)
     end = min(now, dt.datetime(args.year + 1, 1, 1, tzinfo=dt.timezone.utc))
     days = [start + dt.timedelta(days=n) for n in range((end - start).days)]
+    if not days:
+        parser.error(f"--since-month {args.since_month} of {args.year} has not started yet")
     day_weights = [MONTH_WEIGHTS[day.month - 1] for day in days]
 
     rows = []

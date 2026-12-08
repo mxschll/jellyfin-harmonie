@@ -13,6 +13,8 @@ internal static class RewindStatsBuilder
 
     internal const int MaximumArtists = 5;
 
+    internal const int MaximumPeakMonthTracks = 5;
+
     /// <summary>
     /// Builds the stats. Tracks that <paramref name="describe"/> no longer
     /// knows (deleted from the library) keep their listening time in the
@@ -105,7 +107,7 @@ internal static class RewindStatsBuilder
             .GroupBy(listen => listen.ItemId)
             .OrderByDescending(group => group.Count())
             .ThenByDescending(group => group.Sum(listen => listen.ListenTicks))
-            .Take(MaximumArtists)
+            .Take(MaximumPeakMonthTracks)
             .Select(group => group.Key)
             .ToList();
 

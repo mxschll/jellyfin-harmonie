@@ -32,7 +32,13 @@ namespace Jellyfin.Plugin.Harmonie.Services.Rewind;
 ///
 /// A Rewind is built once in December from the year so far, and once
 /// more after the year ends, when it becomes final. Earlier years keep
-/// their playlists and videos.
+/// their playlists and videos. A Rewind whose playlist the user deleted
+/// is never built again; its state entry stays as the record of that.
+///
+/// Builds must not overlap: two would write the same video file and
+/// could each create a playlist. The scheduled task is the only caller
+/// of <see cref="RefreshAllAsync"/>, and Jellyfin runs a task one run
+/// at a time.
 /// </summary>
 public class RewindPlaylistService
 {
@@ -43,10 +49,23 @@ public class RewindPlaylistService
     internal const int MinimumTracksToCreate = 5;
 
     /// <summary>
+    /// Length of a video token: 32 random bytes as hex.
+    /// </summary>
+    internal const int VideoTokenLength = 64;
+
+    /// <summary>
     /// How many of the top tracks are looked up in harmonie for the
     /// sound profile. One request per track.
     /// </summary>
     private const int SoundSampleSize = 40;
+
+    /// <summary>
+    /// How many runs may try to complete a Rewind whose video or sound
+    /// profile failed before it is kept as it is.
+    /// </summary>
+    private const int MaximumAttempts = 5;
+
+    private const string DraftSuffix = ".tmp";
 
     private readonly ListeningActivityStore _store;
     private readonly StylePlaylistStateStore _stateStore;
@@ -60,6 +79,7 @@ public class RewindPlaylistService
     private readonly IMediaEncoder _mediaEncoder;
     private readonly IApplicationPaths _appPaths;
     private readonly ILogger<RewindPlaylistService> _logger;
+    private int _forceNextRun;
 
     public RewindPlaylistService(
         ListeningActivityStore store,
@@ -90,33 +110,48 @@ public class RewindPlaylistService
     }
 
     /// <summary>
-    /// Builds every user's Rewind that is due. With
-    /// <paramref name="force"/>, rebuilds the current one even when it
-    /// is up to date.
+    /// Makes the next run rebuild every user's current Rewind even when
+    /// it is up to date.
     /// </summary>
-    public async Task RefreshAllAsync(bool force, CancellationToken ct)
+    public void ForceNextRun() => Interlocked.Exchange(ref _forceNextRun, 1);
+
+    /// <summary>
+    /// Builds every user's Rewind that is due.
+    /// </summary>
+    public async Task RefreshAllAsync(CancellationToken ct)
     {
+        var force = Interlocked.Exchange(ref _forceNextRun, 0) == 1;
         var config = _configProvider.GetConfiguration();
         if (!config.EnableRewindPlaylists)
         {
             return;
         }
 
-        foreach (var user in JellyfinCompat.GetUsers(_userManager))
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            try
+            foreach (var user in JellyfinCompat.GetUsers(_userManager))
             {
-                await RefreshForUserAsync(user, config, force, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    await RefreshForUserAsync(user, config, force, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Rewind failed for user {User}", user.Username);
+                }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Rewind failed for user {User}", user.Username);
-            }
+        }
+        catch (OperationCanceledException) when (force)
+        {
+            // A stopped forced run has not reached every user; the next
+            // run finishes the job.
+            ForceNextRun();
+            throw;
         }
     }
 
@@ -124,11 +159,9 @@ public class RewindPlaylistService
     /// Where a user's Rewind video for a year is stored. Built only from
     /// the user id and the year, never from request input.
     /// </summary>
-    public string VideoPath(Guid userId, int year)
+    public static string VideoPath(IApplicationPaths appPaths, Guid userId, int year)
         => Path.Combine(
-            _appPaths.PluginConfigurationsPath,
-            "Harmonie",
-            "rewind",
+            VideoFolder(appPaths),
             string.Create(CultureInfo.InvariantCulture, $"{userId:N}-{year}.mp4"));
 
     /// <summary>
@@ -138,11 +171,154 @@ public class RewindPlaylistService
     internal static (int Year, bool IsFinal) Target(DateTime localNow)
         => localNow.Month == 12 ? (localNow.Year, false) : (localNow.Year - 1, true);
 
-    internal static bool ShouldBuild(RewindEntry? existing, bool targetIsFinal, bool force)
-        => force
-            || existing is null
-            || existing.BuiltUtc == default
-            || (targetIsFinal && !existing.IsFinal);
+    /// <summary>
+    /// The listening a Rewind covers: the calendar year in
+    /// <paramref name="zone"/>, cut off at <paramref name="now"/> while
+    /// the year is still running.
+    /// </summary>
+    internal static (DateTimeOffset From, DateTimeOffset To) Period(
+        int year,
+        bool isFinal,
+        DateTimeOffset now,
+        TimeZoneInfo zone)
+    {
+        var yearStart = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var yearEnd = yearStart.AddYears(1);
+        return (
+            new DateTimeOffset(yearStart, zone.GetUtcOffset(yearStart)),
+            isFinal ? new DateTimeOffset(yearEnd, zone.GetUtcOffset(yearEnd)) : now);
+    }
+
+    /// <summary>
+    /// The entry to store after a build. A build whose video or sound
+    /// profile failed leaves <see cref="RewindEntry.BuiltUtc"/> unset, so
+    /// the next run builds again; after <see cref="MaximumAttempts"/>
+    /// failed builds the Rewind is kept as it is. Failures from before
+    /// the year ended do not count against completing it.
+    /// </summary>
+    internal static RewindEntry NextEntry(
+        RewindEntry? existing,
+        int year,
+        string playlistGuid,
+        string videoToken,
+        bool isFinal,
+        bool complete,
+        DateTimeOffset now)
+    {
+        var earlier = existing is not null && existing.AttemptsAreForFinal == isFinal ? existing.Attempts : 0;
+        var attempts = earlier + 1;
+        var settled = complete || attempts >= MaximumAttempts;
+        return new RewindEntry
+        {
+            Year = year,
+            PlaylistGuid = playlistGuid,
+            VideoToken = videoToken,
+            IsFinal = settled && isFinal,
+            BuiltUtc = settled ? now : default,
+            Attempts = settled ? 0 : attempts,
+            AttemptsAreForFinal = !settled && isFinal,
+        };
+    }
+
+    /// <summary>
+    /// Resolves a download token to the video file and the name it
+    /// downloads under. Returns null for a wrong token, a disabled
+    /// feature, a missing file, and for a Rewind whose user or playlist
+    /// has been deleted, so deleting either ends the link.
+    /// </summary>
+    internal static (string Path, string DownloadName)? ResolveVideo(
+        string token,
+        bool enabled,
+        StylePlaylistStateStore stateStore,
+        Func<Guid, string?> userName,
+        Func<Guid, bool> playlistExists,
+        Func<Guid, int, string> videoPath)
+    {
+        if (!enabled
+            || token is not { Length: VideoTokenLength }
+            || stateStore.FindRewindByVideoToken(token) is not { } match
+            || userName(match.UserId) is not { } name
+            || !Guid.TryParse(match.Rewind.PlaylistGuid, out var playlistId)
+            || !playlistExists(playlistId))
+        {
+            return null;
+        }
+
+        var path = videoPath(match.UserId, match.Rewind.Year);
+        return File.Exists(path) ? (path, VideoFileName(name, match.Rewind.Year)) : null;
+    }
+
+    /// <summary>
+    /// Whether a run builds the Rewind. <paramref name="playlistExists"/>
+    /// is false when the Rewind has an entry but its playlist is gone:
+    /// the user deleted it, and not even a forced run brings it back.
+    /// </summary>
+    internal static bool ShouldBuild(RewindEntry? existing, bool playlistExists, bool targetIsFinal, bool force)
+    {
+        if (existing is null)
+        {
+            return true;
+        }
+
+        return playlistExists
+            && (force || existing.BuiltUtc == default || (targetIsFinal && !existing.IsFinal));
+    }
+
+    /// <summary>
+    /// Deletes the video of every Rewind whose user or playlist no longer
+    /// exists. Returns how many files were removed.
+    /// </summary>
+    internal static int RemoveOrphanedVideos(
+        StylePlaylistStateStore stateStore,
+        Func<Guid, bool> userExists,
+        Func<Guid, bool> playlistExists,
+        Func<Guid, int, string> videoPath)
+    {
+        var removed = 0;
+        foreach (var (userId, rewind) in stateStore.GetRewinds())
+        {
+            var path = videoPath(userId, rewind.Year);
+            var alive = userExists(userId)
+                && Guid.TryParse(rewind.PlaylistGuid, out var playlistId)
+                && playlistExists(playlistId);
+            if (!alive && File.Exists(path) && TryDelete(path))
+            {
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Deletes draft videos last written before
+    /// <paramref name="olderThan"/>: what a render leaves behind when the
+    /// server stops in the middle of it. Returns how many were removed.
+    /// </summary>
+    internal static int RemoveStaleDrafts(string videoFolder, DateTime olderThan)
+    {
+        if (!Directory.Exists(videoFolder))
+        {
+            return 0;
+        }
+
+        var removed = 0;
+        foreach (var draft in Directory.EnumerateFiles(videoFolder, "*" + DraftSuffix))
+        {
+            if (File.GetLastWriteTimeUtc(draft) < olderThan && TryDelete(draft))
+            {
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// The folder that holds every Rewind video.
+    /// </summary>
+    internal static string VideoFolder(IApplicationPaths appPaths)
+        => Path.Combine(appPaths.PluginConfigurationsPath, "Harmonie", "rewind");
 
     /// <summary>
     /// The playlist description: the year's totals and, when a video
@@ -258,7 +434,24 @@ public class RewindPlaylistService
         return new RewindSound(styles, bpmPlays > 0 ? bpmSum / bpmPlays : null, topStyleTrackIds);
     }
 
-    private static string NewVideoToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    /// <summary>
+    /// Deletes a file, or leaves it for the next cleanup when it is in
+    /// use, as a video is while someone downloads it.
+    /// </summary>
+    private static bool TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static string NewVideoToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(VideoTokenLength / 2));
 
     private static string? PrimaryImagePath(BaseItem? item)
     {
@@ -273,15 +466,15 @@ public class RewindPlaylistService
         var (year, isFinal) = Target(localNow.DateTime);
 
         var existing = _stateStore.Get(user.Id).Rewinds.FirstOrDefault(rewind => rewind.Year == year);
-        if (!ShouldBuild(existing, isFinal, force))
+        var playlist = existing is not null && Guid.TryParse(existing.PlaylistGuid, out var playlistId)
+            ? _libraryManager.GetItemById(playlistId) as Playlist
+            : null;
+        if (!ShouldBuild(existing, playlist is not null, isFinal, force))
         {
             return;
         }
 
-        var yearStart = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
-        var yearEnd = yearStart.AddYears(1);
-        var from = new DateTimeOffset(yearStart, zone.GetUtcOffset(yearStart));
-        var to = isFinal ? new DateTimeOffset(yearEnd, zone.GetUtcOffset(yearEnd)) : localNow;
+        var (from, to) = Period(year, isFinal, localNow, zone);
 
         var stats = RewindStatsBuilder.Build(
             year,
@@ -302,15 +495,13 @@ public class RewindPlaylistService
             return;
         }
 
-        stats = stats with { Sound = await BuildSoundAsync(stats, config, ct).ConfigureAwait(false) };
+        var (sound, harmonieFailed) = await BuildSoundAsync(stats, config, ct).ConfigureAwait(false);
+        stats = stats with { Sound = sound };
 
-        var playlist = existing is not null && Guid.TryParse(existing.PlaylistGuid, out var playlistId)
-            ? _libraryManager.GetItemById(playlistId) as Playlist
-            : null;
-        var videoToken = string.IsNullOrEmpty(existing?.VideoToken) ? NewVideoToken() : existing.VideoToken;
-        if (playlist is null || existing is null)
+        var videoToken = existing?.VideoToken ?? NewVideoToken();
+        if (playlist is null)
         {
-            playlist ??= await CreatePlaylistAsync(user, year).ConfigureAwait(false);
+            playlist = await CreatePlaylistAsync(user, year).ConfigureAwait(false);
             if (playlist is null)
             {
                 return;
@@ -330,28 +521,31 @@ public class RewindPlaylistService
             .ReplaceContentsAsync(playlist, user.Id, stats.TopTracks.Select(track => track.ItemId).ToList(), ct)
             .ConfigureAwait(false);
 
-        var hasVideo = await RenderVideoAsync(stats, VideoPath(user.Id, year), ct).ConfigureAwait(false);
+        var hasVideo = await RenderVideoAsync(stats, VideoPath(_appPaths, user.Id, year), ct).ConfigureAwait(false);
         playlist.Overview = BuildOverview(stats, hasVideo ? videoToken : null);
         await playlist.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, ct).ConfigureAwait(false);
         _coverRefresh.Queue(playlist.Id);
 
-        SaveEntry(user.Id, new RewindEntry
-        {
-            Year = year,
-            PlaylistGuid = playlist.Id.ToString("N"),
-            VideoToken = videoToken,
-            IsFinal = isFinal,
-            BuiltUtc = DateTimeOffset.UtcNow,
-        });
+        var entry = NextEntry(
+            existing,
+            year,
+            playlist.Id.ToString("N"),
+            videoToken,
+            isFinal,
+            complete: hasVideo && !harmonieFailed,
+            DateTimeOffset.UtcNow);
+        SaveEntry(user.Id, entry);
 
         _logger.LogInformation(
-            "Rewind {Year}: filled '{Title}' with {Count} track(s) for {User} (video: {HasVideo}, final: {IsFinal}).",
+            "Rewind {Year}: filled '{Title}' with {Count} track(s) for {User} (video: {HasVideo}, sound profile: {HasSound}, final: {IsFinal}, will retry: {Retry}).",
             year,
             playlist.Name,
             stats.TopTracks.Count,
             user.Username,
             hasVideo,
-            isFinal);
+            sound is not null,
+            isFinal,
+            entry.BuiltUtc == default);
     }
 
     private RewindTrackInfo? Describe(Guid itemId)
@@ -369,35 +563,62 @@ public class RewindPlaylistService
             audio.RunTimeTicks is > 0 ? audio.RunTimeTicks.Value / (double)TimeSpan.TicksPerSecond : null);
     }
 
-    private async Task<RewindSound?> BuildSoundAsync(RewindStats stats, PluginConfiguration config, CancellationToken ct)
+    /// <summary>
+    /// Looks the top tracks up in harmonie. A failed request ends the
+    /// lookup and reports the failure; the profile is then built from
+    /// the tracks answered so far.
+    /// </summary>
+    private async Task<(RewindSound? Sound, bool Failed)> BuildSoundAsync(
+        RewindStats stats,
+        PluginConfiguration config,
+        CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(config.HarmonieUrl))
+        {
+            return (null, false);
+        }
+
         var pathMapper = new PathMapper(config.PathMappings);
         var resolved = new List<(RewindTrack Track, ResolvedTrack Analysis)>();
-        try
+        var failed = false;
+        foreach (var track in stats.TopTracks.Take(SoundSampleSize))
         {
-            foreach (var track in stats.TopTracks.Take(SoundSampleSize))
+            if (_libraryManager.GetItemById(track.ItemId) is not Audio audio)
             {
-                if (_libraryManager.GetItemById(track.ItemId) is not Audio audio)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                var (path, artist, album, title) = PrefixPlaylistService.BuildResolveArgs(audio, pathMapper);
+            var (path, artist, album, title) = PrefixPlaylistService.BuildResolveArgs(audio, pathMapper);
+            try
+            {
                 var hit = await _client.ResolveAsync(path, artist, album, title, ct).ConfigureAwait(false);
                 if (hit is not null)
                 {
                     resolved.Add((track, hit));
                 }
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException
-            || (ex is OperationCanceledException && !ct.IsCancellationRequested))
-        {
-            _logger.LogWarning(ex, "Rewind {Year}: harmonie is unavailable; leaving out the sound profile.", stats.Year);
-            return null;
+            catch (HttpRequestException ex) when (ex.StatusCode is not null)
+            {
+                // harmonie answered, with an error for this track; the
+                // next track may still work.
+                _logger.LogDebug(ex, "Rewind {Year}: harmonie could not look up '{Title}'.", stats.Year, track.Title);
+                failed = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // The sound profile is an extra: no harmonie problem, a
+                // wrong URL included, may cost the user their Rewind.
+                _logger.LogWarning(
+                    ex,
+                    "Rewind {Year}: harmonie stopped answering after {Count} track(s); the sound profile is incomplete.",
+                    stats.Year,
+                    resolved.Count);
+                failed = true;
+                break;
+            }
         }
 
-        return BuildSound(resolved);
+        return (BuildSound(resolved), failed);
     }
 
     private async Task<bool> RenderVideoAsync(RewindStats stats, string videoPath, CancellationToken ct)
@@ -410,7 +631,7 @@ public class RewindPlaylistService
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(videoPath)!);
-        var draft = videoPath + ".tmp";
+        var draft = videoPath + DraftSuffix;
         try
         {
             var result = await RewindVideoEncoder.EncodeAsync(ffmpeg, stats, draft, withAudio: true, ct).ConfigureAwait(false);
@@ -432,9 +653,21 @@ public class RewindPlaylistService
             File.Move(draft, videoPath, overwrite: true);
             return true;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Rewind {Year}: the video could not be rendered.", stats.Year);
+            return false;
+        }
         finally
         {
-            File.Delete(draft);
+            try
+            {
+                File.Delete(draft);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogDebug(ex, "Rewind {Year}: could not remove the draft video {Path}.", stats.Year, draft);
+            }
         }
     }
 

@@ -1,10 +1,12 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
+using Jellyfin.Plugin.Harmonie.ScheduledTasks;
 using Jellyfin.Plugin.Harmonie.Services;
 using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using MediaBrowser.Common.Api;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Playlists;
+using MediaBrowser.Model.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,23 +20,30 @@ namespace Jellyfin.Plugin.Harmonie.Api;
 [Route("Plugins/Harmonie/Rewind")]
 public class RewindController : ControllerBase
 {
-    private const int VideoTokenLength = 64;
-
     private readonly StylePlaylistStateStore _stateStore;
     private readonly RewindPlaylistService _rewindService;
     private readonly IHarmonieConfigProvider _configProvider;
     private readonly IUserManager _userManager;
+    private readonly ILibraryManager _libraryManager;
+    private readonly IApplicationPaths _appPaths;
+    private readonly ITaskManager _taskManager;
 
     public RewindController(
         StylePlaylistStateStore stateStore,
         RewindPlaylistService rewindService,
         IHarmonieConfigProvider configProvider,
-        IUserManager userManager)
+        IUserManager userManager,
+        ILibraryManager libraryManager,
+        IApplicationPaths appPaths,
+        ITaskManager taskManager)
     {
         _stateStore = stateStore;
         _rewindService = rewindService;
         _configProvider = configProvider;
         _userManager = userManager;
+        _libraryManager = libraryManager;
+        _appPaths = appPaths;
+        _taskManager = taskManager;
     }
 
     /// <summary>
@@ -52,34 +61,36 @@ public class RewindController : ControllerBase
     public IActionResult Video(string token, string fileName)
     {
         _ = fileName;
-        if (!_configProvider.GetConfiguration().EnableRewindPlaylists
-            || token is not { Length: VideoTokenLength }
-            || _stateStore.FindRewindByVideoToken(token) is not { } match)
-        {
-            return NotFound();
-        }
-
-        var path = _rewindService.VideoPath(match.UserId, match.Rewind.Year);
-        if (!System.IO.File.Exists(path))
-        {
-            return NotFound();
-        }
-
-        var downloadName = RewindPlaylistService.VideoFileName(
-            _userManager.GetUserById(match.UserId)?.Username,
-            match.Rewind.Year);
-        return PhysicalFile(path, "video/mp4", downloadName, enableRangeProcessing: true);
+        var video = RewindPlaylistService.ResolveVideo(
+            token,
+            _configProvider.GetConfiguration().EnableRewindPlaylists,
+            _stateStore,
+            userId => _userManager.GetUserById(userId)?.Username,
+            playlistId => _libraryManager.GetItemById(playlistId) is Playlist,
+            (userId, year) => RewindPlaylistService.VideoPath(_appPaths, userId, year));
+        return video is { } found
+            ? PhysicalFile(found.Path, "video/mp4", found.DownloadName, enableRangeProcessing: true)
+            : NotFound();
     }
 
     /// <summary>
-    /// Rebuilds the current Rewind of every user now, replacing the
-    /// playlist contents and the video. Download links stay the same.
+    /// Queues a run of the Rewind task that rebuilds every user's
+    /// current Rewind, replacing the playlist contents and the video.
+    /// Download links stay the same. The run shows under Scheduled Tasks
+    /// and outlives this request; one that is stopped part way is
+    /// finished by the next run of the task.
     /// </summary>
     [HttpPost("Rebuild")]
     [Authorize(Policy = Policies.RequiresElevation)]
-    public async Task<IActionResult> Rebuild(CancellationToken ct)
+    public IActionResult Rebuild()
     {
-        await _rewindService.RefreshAllAsync(force: true, ct).ConfigureAwait(false);
-        return Ok(new { status = "rebuilt" });
+        if (!_configProvider.GetConfiguration().EnableRewindPlaylists)
+        {
+            return Conflict(new { error = "Rewind playlists are disabled in the plugin settings." });
+        }
+
+        _rewindService.ForceNextRun();
+        _taskManager.QueueScheduledTask<RefreshRewindPlaylistsTask>();
+        return Accepted(new { status = "queued" });
     }
 }
