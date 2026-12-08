@@ -1,0 +1,211 @@
+name: Pre-release
+
+# Publishes a test build of the branch this workflow is started on,
+# without touching the stable catalog. Started by hand only: Actions >
+# Pre-release > Run workflow, then pick the branch.
+#
+# Each run builds and tests the branch's latest commit, packages one
+# ZIP per ABI, and replaces the single GitHub release tagged
+# `prerelease` with those ZIPs and a manifest.json. A server gets test
+# builds once this URL is added under Dashboard > Catalog > Repositories:
+#
+#   https://github.com/<owner>/<repo>/releases/download/prerelease/manifest.json
+#
+# Test builds are versioned X.Y.(900 + run number), with X.Y taken from
+# the latest release tag. Jellyfin installs the highest version it finds
+# across its repositories, so a test build wins over every release of
+# the X.Y line and loses to the next minor or major release, which
+# replaces it without further action.
+#
+# There is one pre-release at a time: a run on another branch replaces
+# the previous build.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Two runs at once would race to replace the same release.
+concurrency:
+  group: prerelease
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  prerelease:
+    # Only the repository owner may publish a test build. Anyone else
+    # with write access gets a skipped run.
+    if: github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+
+    env:
+      # One line per shipped ABI: target framework, Jellyfin targetAbi,
+      # fourth version octet. Keep in step with release.yml.
+      ABIS: |
+        net10.0 12.0.0.0 2
+        net9.0 10.11.0.0 1
+        net8.0 10.10.0.0 0
+      RELEASE_TAG: prerelease
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Every tag is needed to find the latest release.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Compute test version
+        id: version
+        run: |
+          set -euo pipefail
+          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          latest=${latest:-v0.0.0}
+          IFS='.' read -r major minor _ <<< "${latest#v}"
+          BASE="${major}.${minor}.$((900 + GITHUB_RUN_NUMBER))"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "Test build ${BASE} of ${GITHUB_REF_NAME} (latest release ${latest})"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+
+      - name: Restore
+        run: dotnet restore Jellyfin.Plugin.Harmonie.sln
+
+      - name: Build
+        run: dotnet build Jellyfin.Plugin.Harmonie.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test Jellyfin.Plugin.Harmonie.sln --configuration Release --no-build --verbosity normal
+
+      # Same packaging as release.yml. Writes packages.json (one object
+      # per ABI with version, targetAbi, zip and md5) for the manifest.
+      - name: Build & package one ZIP per ABI
+        env:
+          BASE: ${{ steps.version.outputs.base }}
+        run: |
+          set -euo pipefail
+          echo "[]" > packages.json
+          while read -r tfm abi octet; do
+            [ -n "$tfm" ] || continue
+            VERSION="${BASE}.${octet}"
+            echo "::group::${tfm} -> ${VERSION} (targetAbi ${abi})"
+
+            dotnet publish Jellyfin.Plugin.Harmonie/Jellyfin.Plugin.Harmonie.csproj \
+              --configuration Release -f "$tfm" \
+              -p:Version=${VERSION} \
+              -p:AssemblyVersion=${VERSION} \
+              -p:FileVersion=${VERSION} </dev/null
+
+            PUB="Jellyfin.Plugin.Harmonie/bin/Release/${tfm}/publish"
+            STG="staging-${tfm}"
+            ZIP="jellyfin-harmonie_${VERSION}.zip"
+            mkdir -p "$STG"
+            cp "$PUB/Jellyfin.Plugin.Harmonie.dll" "$STG/"
+            cp Jellyfin.Plugin.Harmonie/banner.png "$STG/"
+            cat > "$STG/meta.json" <<EOF
+          {
+            "category": "Music",
+            "changelog": "",
+            "description": "Generate Jellyfin playlists from harmonie audio similarity.",
+            "guid": "485e9b6f-f623-4c97-9679-ad33c1db0d18",
+            "name": "Harmonie",
+            "overview": "Build playlists from harmonie audio similarity.",
+            "owner": "mxschll",
+            "targetAbi": "${abi}",
+            "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%S.0000000Z)",
+            "version": "${VERSION}",
+            "status": "Active",
+            "autoUpdate": true,
+            "imagePath": "banner.png",
+            "assemblies": [
+              "Jellyfin.Plugin.Harmonie.dll"
+            ]
+          }
+          EOF
+            (cd "$STG" && zip -j "../$ZIP" Jellyfin.Plugin.Harmonie.dll banner.png meta.json)
+            CHECKSUM=$(md5sum "$ZIP" | awk '{print $1}')
+
+            python3 - "$VERSION" "$abi" "$ZIP" "$CHECKSUM" <<'PY'
+          import json, sys
+          packages = json.load(open("packages.json"))
+          version, abi, archive, checksum = sys.argv[1:]
+          packages.append({"version": version, "targetAbi": abi, "zip": archive, "checksum": checksum})
+          json.dump(packages, open("packages.json", "w"), indent=2)
+          PY
+            echo "::endgroup::"
+          done <<< "$ABIS"
+          cat packages.json
+
+      # The plugin's catalog entry from the stable manifest, with the
+      # test builds as its only versions. Same guid and name, so Jellyfin
+      # shows one Harmonie plugin fed by both repositories.
+      - name: Write the pre-release manifest
+        run: |
+          set -euo pipefail
+          mkdir -p prerelease
+          export CHANGELOG="Test build of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7}."
+          export TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          plugin = json.loads(pathlib.Path("manifest.json").read_text())[0]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["RELEASE_TAG"]
+          plugin["versions"] = [
+              {
+                  "version": package["version"],
+                  "changelog": os.environ["CHANGELOG"],
+                  "targetAbi": package["targetAbi"],
+                  "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{package['zip']}",
+                  "checksum": package["checksum"],
+                  "timestamp": os.environ["TS"],
+              }
+              for package in json.loads(pathlib.Path("packages.json").read_text())
+          ]
+          pathlib.Path("prerelease/manifest.json").write_text(json.dumps([plugin], indent=2) + "\n")
+          PY
+          cat prerelease/manifest.json
+
+      # A release needs a tag. The tag moves to the built commit on every
+      # run, and release.yml ignores it: it only reads v*.*.* tags.
+      - name: Replace the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.version.outputs.base }}
+        run: |
+          set -euo pipefail
+          MANIFEST_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/manifest.json"
+          cat > notes.md <<EOF
+          Test build ${BASE} of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}.
+
+          Not a release. To install test builds, add this repository in Jellyfin under Dashboard > Catalog > Repositories:
+
+              ${MANIFEST_URL}
+          EOF
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --cleanup-tag --yes
+          fi
+          gh release create "$RELEASE_TAG" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Pre-release ${BASE} (${GITHUB_REF_NAME})" \
+            --notes-file notes.md \
+            jellyfin-harmonie_*.zip prerelease/manifest.json
+
+          {
+            echo "### Pre-release ${BASE}"
+            echo "Branch \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA::7}\`"
+            echo
+            echo "Repository URL: ${MANIFEST_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -15,6 +15,9 @@ trim = true
 footer = ""
 
 [git]
+# Only release tags bound a changelog; the moving `prerelease` tag of
+# .github/workflows/prerelease.yml does not.
+tag_pattern = "v[0-9].*"
 conventional_commits = true
 filter_unconventional = false
 split_commits = false
