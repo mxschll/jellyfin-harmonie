@@ -11,18 +11,13 @@
 </p>
 
 > [!NOTE]
-> **Feedback wanted.** If anything in the install steps, settings, or playlist behaviour gets in your way, please open an issue. I want setup to be as painless as possible.
+> **Feedback wanted.** If anything in the install steps, settings, or playlist behaviour gets in your way, please open an issue.
 
 Jellyfin Harmonie generates playlists from your music library using audio similarity and listening data. Instant Mix returns tracks matched by the audio itself, and per-user playlists follow each listener's habits. The [harmonie](https://github.com/mxschll/harmonie) service does the audio analysis.
 
 <p align="center">
   <img src="docs/playlists.png" alt="Covers of Harmonie playlist types: Radio, Drift, Personal Mix, On Repeat, and Rewind" width="720" />
 </p>
-
-**Upcoming**
-
-* **Discovery Mix:** a per-user playlist of unplayed or long-unheard tracks that match recent listening.
-* **Forgotten favorites:** tracks once played heavily and unheard for a long time.
 
 ## Install
 
@@ -50,7 +45,7 @@ In Jellyfin go to Dashboard > Catalog > Repositories (gear icon), and add this U
 https://raw.githubusercontent.com/mxschll/jellyfin-harmonie/main/manifest.json
 ```
 
-Open the Catalog tab, find Harmonie under Music, and click Install. **Restart Jellyfin**. Then open Dashboard > Plugins > Harmonie and enter your harmonie server URL. Harmonie listens on port `8842` by default, so on the same machine as Jellyfin the URL is `http://localhost:8842`. Save the form.
+Open the Catalog tab, find Harmonie under Music, and click Install. **Restart Jellyfin**. Then open Dashboard > Plugins > Harmonie, enter your harmonie server URL (`http://localhost:8842` on the same machine as Jellyfin), and save.
 
 The settings page shows live harmonie scan progress:
 
@@ -60,11 +55,11 @@ The settings page shows live harmonie scan progress:
 
 ## Use it
 
-Once harmonie finishes its first library scan, which can take several hours for a large library, Instant Mix works from the first tap. The per-user playlists build from listening data, so they appear and grow over the first days of use. Scheduled tasks under Dashboard > Scheduled Tasks rebuild them; run a task by hand or change its schedule there. Each playlist type can be toggled and tuned in the plugin settings; all are on by default except Rewind.
+Instant Mix works as soon as harmonie finishes its first library scan, which can take several hours for a large library. The per-user playlists build from listening data, so they appear and grow over the first days of use. Scheduled tasks under Dashboard > Scheduled Tasks rebuild them; run a task by hand or change its schedule there. Each playlist type can be toggled and tuned in the plugin settings.
 
 ### Song Radio / Instant Mix
 
-Tap "Instant Mix" on a track, album, artist, playlist, or music folder and the plugin returns tracks matched from their audio. Finamp's "Song Radio" uses the same matching. Works in every Jellyfin client.
+Tap "Instant Mix" on a track, album, artist, playlist, or music folder and the plugin returns tracks matched from their audio. Finamp's "Song Radio" uses the same matching.
 
 ### Personal Mix
 
@@ -72,7 +67,7 @@ A private mix per style each user listens to most. The number of playlists follo
 
 ### On Repeat
 
-One playlist per user with the tracks they play on loop, longest unplayed first. A track qualifies after three plays in 45 days, and the playlist appears once five tracks qualify. Tracks stay after their plays age out of the window. Once the playlist holds 30 tracks, each new repeat replaces the one played longest ago.
+One playlist per user with the tracks they play on loop, longest unplayed first. A track qualifies after three plays in 45 days, and the playlist appears once five tracks qualify.
 
 ### Unheard
 
@@ -94,8 +89,6 @@ For direct control, make a normal Jellyfin playlist with one of these prefixes. 
 | <code>[GENRE]&nbsp;X</code> | Tracks classified under a [Discogs genre](docs/discogs-styles.md#genres), such as `[GENRE] Hip Hop`. |
 | <code>[STYLE]&nbsp;X</code> | Tracks classified under a [Discogs style](docs/discogs-styles.md#styles), such as `[STYLE] House`. |
 
-See [the supported Discogs genres and styles](docs/discogs-styles.md).
-
 Override settings with tokens inside the brackets:
 
 | Token | Mode | What it does |
@@ -109,32 +102,18 @@ Override settings with tokens inside the brackets:
 Examples:
 
 - `[RADIO n=40] Workout`
-- `[DRIFT n=50] Long Mix`
 - `[MIX top days=30] Heavy Rotation`
-- `[MIX drift] Stretch Mix`
-- `[GENRE] Electronic`
-- `[STYLE n=200] House`
 - `[STYLE style_min=0.5] Hard Techno`
 
 Radio, Drift, Mix, Personal Mix, and Instant Mix each have a `0`–`1` variation setting. Higher values produce more varied results while keeping songs similar to the seeds; `0` keeps results deterministic.
 
 ## Listening data
 
-The plugin records each listen in a local database: when it started and stopped, how much of the track was heard, pauses and seeks, whether it completed or was skipped early, and which client played it. It also tracks favorites and playlist memberships. [docs/database.md](docs/database.md) describes every table and column.
-
-The plugin imports Jellyfin's play totals once at install and records listens from then on.
+The plugin records each listen, favorite, and playlist membership in a local database; [docs/database.md](docs/database.md) describes every table and column. It imports Jellyfin's play totals once at install and records listens from then on.
 
 ## How does this compare to AudioMuse-AI?
 
-They aim at different things. If you know Plexamp's Sonic Analysis or Spotify's Song Radio and Daily Mixes, Harmonie is that for Jellyfin: radio from a seed track, per-user mixes built from listening history, forgotten songs brought back. [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) is a broader discovery toolbox with chat-based playlists and text and lyrics search, most of which need a client built against its API.
-
-Harmonie lives in Jellyfin's own surfaces: the Instant Mix button, ordinary playlists, Scheduled Tasks, plugin settings.
-
-- **Works in every client.** Playlists show up in the web UI, Finamp, Symfonium, downloads, and offline sync like any other playlist.
-- **Playlists are the interface.** Rename a playlist to change its settings, reorder tracks to change the seeds. The plugin refreshes it in the background.
-- **Personal, from listening.** Per-user playlists that rename and refill themselves as taste shifts.
-
-Pick AudioMuse-AI for its breadth of discovery tools with a client that integrates them. Pick Harmonie for similarity-based playlists that live in Jellyfin and follow each user's listening.
+They aim at different things. [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) is a broad discovery toolbox with chat-based playlists and text and lyrics search, most of which need a client built against its API. Harmonie is closer to Plexamp's Sonic Analysis or Spotify's Song Radio and Daily Mixes: radio from a seed track and per-user playlists built from listening history. It uses the Instant Mix button and ordinary playlists, so it works in every Jellyfin client, including downloads and offline sync.
 
 ## Compatibility
 
