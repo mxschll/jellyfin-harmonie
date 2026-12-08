@@ -127,6 +127,15 @@
                         </div>
                     </div>
 
+                    <div>
+                        <button is="emby-button" type="button" id="RebuildRewind" class="raised emby-button">
+                            <span>Rebuild Rewind now</span>
+                        </button>
+                        <div class="fieldDescription" id="RebuildRewindResult">
+                            Builds every user's current Rewind playlist and video again.
+                        </div>
+                    </div>
+
                     <div style="margin-top: 2.5em;">
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Save</span>
@@ -213,6 +222,23 @@
                             });
                         });
                         return false;
+                    });
+
+                document.querySelector('#RebuildRewind')
+                    .addEventListener('click', function () {
+                        var result = document.querySelector('#RebuildRewindResult');
+                        result.textContent = 'Starting…';
+                        ApiClient.fetch({
+                            type: 'POST',
+                            url: ApiClient.getUrl('Plugins/Harmonie/Rewind/Rebuild')
+                        }).then(function () {
+                            result.textContent = 'Rebuild started. Follow it under Dashboard > Scheduled Tasks.';
+                        }).catch(function (response) {
+                            // 409: the saved setting is off, whatever the checkbox above shows.
+                            result.textContent = response && response.status === 409
+                                ? 'Enable Rewind playlists and save first.'
+                                : 'The rebuild could not be started.';
+                        });
                     });
             })();
         </script>

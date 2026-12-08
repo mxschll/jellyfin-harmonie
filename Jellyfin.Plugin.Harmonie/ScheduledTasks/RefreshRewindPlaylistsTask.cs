@@ -9,9 +9,10 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Harmonie.ScheduledTasks;
 
 /// <summary>
-/// Builds the per-user Rewind playlists and videos that are due. The
-/// task runs daily so a server that was off on the first of December or
-/// January catches up; a Rewind that is up to date is left alone.
+/// Builds the per-user Rewind playlists and videos that are due; a
+/// Rewind that is up to date is left alone. A Rewind falls due at most
+/// twice a year, so the task runs weekly, and a run the server missed
+/// is made up the week after.
 /// </summary>
 public class RefreshRewindPlaylistsTask : IScheduledTask, IConfigurableScheduledTask
 {
@@ -43,7 +44,7 @@ public class RefreshRewindPlaylistsTask : IScheduledTask, IConfigurableScheduled
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => new[]
     {
-        HarmonieTriggers.Daily(new TimeSpan(4, 0, 0)),
+        HarmonieTriggers.Weekly(DayOfWeek.Monday, new TimeSpan(4, 0, 0)),
     };
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
