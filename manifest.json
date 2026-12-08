@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/mxschll/jellyfin-harmonie/main/Jellyfin.Plugin.Harmonie/banner.png",
     "versions": [
       {
+        "version": "1.15.0.2",
+        "changelog": "\n### CI\n\n- Add manual pre-release workflow (#49) (b93a5d1)\n\n### Features\n\n- Yearly rewind playlist and video (#48) (2fdf27d)\n\n### Other\n\n- Bump xunit.runner.visualstudio from 4.0.1 to 4.0.2 (#47) (1b056f5)",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/mxschll/jellyfin-harmonie/releases/download/v1.15.0/jellyfin-harmonie_1.15.0.2.zip",
+        "checksum": "8d1d11cb28f47dca31223c118200c822",
+        "timestamp": "2026-12-08T16:10:23Z"
+      },
+      {
+        "version": "1.15.0.1",
+        "changelog": "\n### CI\n\n- Add manual pre-release workflow (#49) (b93a5d1)\n\n### Features\n\n- Yearly rewind playlist and video (#48) (2fdf27d)\n\n### Other\n\n- Bump xunit.runner.visualstudio from 4.0.1 to 4.0.2 (#47) (1b056f5)",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/mxschll/jellyfin-harmonie/releases/download/v1.15.0/jellyfin-harmonie_1.15.0.1.zip",
+        "checksum": "540a24fb480056dd727cbbcba5a66147",
+        "timestamp": "2026-12-08T16:10:23Z"
+      },
+      {
+        "version": "1.15.0.0",
+        "changelog": "\n### CI\n\n- Add manual pre-release workflow (#49) (b93a5d1)\n\n### Features\n\n- Yearly rewind playlist and video (#48) (2fdf27d)\n\n### Other\n\n- Bump xunit.runner.visualstudio from 4.0.1 to 4.0.2 (#47) (1b056f5)",
+        "targetAbi": "10.10.0.0",
+        "sourceUrl": "https://github.com/mxschll/jellyfin-harmonie/releases/download/v1.15.0/jellyfin-harmonie_1.15.0.0.zip",
+        "checksum": "7c96352e7714de12560e6569dcdfc256",
+        "timestamp": "2026-12-08T16:10:23Z"
+      },
+      {
         "version": "1.14.3.2",
         "changelog": "\n### Build\n\n- Bump taiki-e/install-action from 2.88.0 to 2.90.11 (#46) (746eb07)\n\n### Documentation\n\n- Install harmonie with Docker in the README (ecfd043)\n- Simplify README and settings text, drop refresh schedule details (c5b67ba)",
         "targetAbi": "12.0.0.0",
