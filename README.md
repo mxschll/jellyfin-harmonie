@@ -16,7 +16,7 @@
 Jellyfin Harmonie generates playlists from your music library using audio similarity and listening data. Instant Mix returns tracks matched by the audio itself, and per-user playlists follow each listener's habits. The [harmonie](https://github.com/mxschll/harmonie) service does the audio analysis.
 
 <p align="center">
-  <img src="docs/playlists.png" alt="Covers of Harmonie playlist types: Radio, Drift, Genre, Personal Mix, and On Repeat" width="720" />
+  <img src="docs/playlists.png" alt="Covers of Harmonie playlist types: Radio, Drift, Personal Mix, On Repeat, and Rewind" width="720" />
 </p>
 
 **Upcoming**

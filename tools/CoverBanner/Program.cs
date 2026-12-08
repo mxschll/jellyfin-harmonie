@@ -17,16 +17,15 @@ var output = args.Length > 0 ? args[0] : "docs/playlists.png";
 var painter = new CoverPainter();
 
 // One entry per showcased playlist type, in the order the README
-// introduces them. Mix and Style are omitted to keep the row readable:
-// Personal Mix already represents the mix family, and Style covers
-// look like Genre covers.
+// introduces them. Mix, Genre, Style and Unheard are omitted to keep
+// the row readable.
 var covers = new[]
 {
     painter.RenderPrimary("Workout", "RADIO", CoverPalette.ModeColor(HarmonieMode.Radio)),
     painter.RenderPrimary("Late Night", "DRIFT", CoverPalette.ModeColor(HarmonieMode.Drift)),
-    painter.RenderPrimary("Hip Hop", "GENRE", CoverPalette.StyleColor("Hip Hop")),
-    painter.RenderPersonalMix("Bassline-Dubstep", "AUTO", CoverPalette.StyleColor("Bassline")),
+    painter.RenderPersonalMix("Hip Hop", "AUTO", CoverPalette.StyleColor("Hip Hop")),
     painter.RenderOnRepeat("AUTO", new SKColor(0xB5, 0x5C, 0x22)),
+    painter.RenderRewind("2026", "Alex", "AUTO"),
 };
 
 var width = (2 * Margin) + (covers.Length * CoverSize) + ((covers.Length - 1) * Gap);
