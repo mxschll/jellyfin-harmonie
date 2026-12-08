@@ -16,13 +16,12 @@
 Jellyfin Harmonie generates playlists from your music library using audio similarity and listening data. Instant Mix returns tracks matched by the audio itself, and per-user playlists follow each listener's habits. The [harmonie](https://github.com/mxschll/harmonie) service does the audio analysis.
 
 <p align="center">
-  <img src="docs/playlists.png" alt="Covers of Harmonie playlist types: Radio, Drift, Genre, Personal Mix, and On Repeat" width="720" />
+  <img src="docs/playlists.png" alt="Covers of Harmonie playlist types: Radio, Drift, Personal Mix, On Repeat, and Rewind" width="720" />
 </p>
 
 **Upcoming**
 
 * **Discovery Mix:** a per-user playlist of unplayed or long-unheard tracks that match recent listening.
-* **Rewind:** a per-user summary of a listening period, like Spotify Wrapped.
 * **Forgotten favorites:** tracks once played heavily and unheard for a long time.
 
 ## Install
@@ -61,7 +60,7 @@ The settings page shows live harmonie scan progress:
 
 ## Use it
 
-Once harmonie finishes its first library scan, which can take several hours for a large library, Instant Mix works from the first tap. The per-user playlists build from listening data, so they appear and grow over the first days of use. Scheduled tasks under Dashboard > Scheduled Tasks rebuild them; run a task by hand or change its schedule there. Each playlist type is on by default and can be toggled and tuned in the plugin settings.
+Once harmonie finishes its first library scan, which can take several hours for a large library, Instant Mix works from the first tap. The per-user playlists build from listening data, so they appear and grow over the first days of use. Scheduled tasks under Dashboard > Scheduled Tasks rebuild them; run a task by hand or change its schedule there. Each playlist type can be toggled and tuned in the plugin settings; all are on by default except Rewind.
 
 ### Song Radio / Instant Mix
 
@@ -78,6 +77,10 @@ One playlist per user with the tracks they play on loop, longest unplayed first.
 ### Unheard
 
 One playlist per user with tracks they have never played, ranked by how close they sound to the tracks they play, favorite, and add to playlists most. At most three tracks per artist. Played tracks leave at the next refresh, and the playlist appears once five tracks qualify.
+
+### Rewind
+
+One playlist per user and year with the tracks they played most, up to 100. It is built in December and completed after the year ends, and appears once the user has played five different tracks. The playlist description links to a video of the year: minutes listened, top artists, top tracks, the sound of the year and the busiest month, set to clips of those tracks. Turn Rewind on in the plugin settings.
 
 ## Prefix playlists
 

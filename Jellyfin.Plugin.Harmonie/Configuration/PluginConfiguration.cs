@@ -81,6 +81,10 @@ public class PluginConfiguration : BasePluginConfiguration
         UnheardPlaylistN = 30;
         UnheardPlaylistDays = 90;
 
+        // Per-user yearly Rewind playlists and videos. Off until an
+        // administrator opts in: it renders one video per user.
+        EnableRewindPlaylists = false;
+
         // Defaults for [STYLE]/[GENRE] vibe-mode playlists. 100 tracks
         // is enough to feel like a real "browse this style" playlist
         // without filling the playlist UI; the user can override per
@@ -289,6 +293,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// ranked by audio similarity to their strongest preference signals.
     /// </summary>
     public bool EnableUnheardPlaylists { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the per-user Rewind
+    /// feature is enabled. When on, a scheduled task builds one playlist
+    /// per user and year with that year's most-played tracks, renders a
+    /// video of the year, and serves the video to anyone who holds the
+    /// link in the playlist description. Off by default.
+    /// </summary>
+    public bool EnableRewindPlaylists { get; set; }
 
     /// <summary>
     /// Gets or sets the number of tracks in each Unheard playlist. 1–500.

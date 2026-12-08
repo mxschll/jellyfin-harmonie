@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Drawing;
@@ -22,7 +24,7 @@ namespace Jellyfin.Plugin.Harmonie.Services.Cover;
 ///
 ///   1. Title-prefixed playlists ([RADIO], [DRIFT], [MIX]). Identified
 ///      by name via <see cref="HarmoniePlaylistFilter.TryGetOptions"/>.
-///   2. Personal Mix, On Repeat and Unheard playlists. These have no
+///   2. Personal Mix, On Repeat, Unheard and Rewind playlists. These have no
 ///      name prefix; we look up the playlist GUID in
 ///      <see cref="StylePlaylistStateStore"/> to decide whether they're
 ///      plugin-managed.
@@ -31,15 +33,18 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
 {
     private readonly CoverPainter _painter;
     private readonly StylePlaylistStateStore _styleStore;
+    private readonly IUserManager _userManager;
     private readonly ILogger<HarmoniePlaylistImageProvider> _logger;
 
     public HarmoniePlaylistImageProvider(
         CoverPainter painter,
         StylePlaylistStateStore styleStore,
+        IUserManager userManager,
         ILogger<HarmoniePlaylistImageProvider> logger)
     {
         _painter = painter;
         _styleStore = styleStore;
+        _userManager = userManager;
         _logger = logger;
     }
 
@@ -49,6 +54,7 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
         PersonalMix,
         OnRepeat,
         Unheard,
+        Rewind,
     }
 
     public string Name => "Harmonie";
@@ -63,7 +69,8 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
         return HarmoniePlaylistFilter.TryGetOptions(playlist) is not null
             || _styleStore.FindSlotByPlaylistId(playlist.Id) is not null
             || _styleStore.IsOnRepeatPlaylist(playlist.Id)
-            || _styleStore.IsUnheardPlaylist(playlist.Id);
+            || _styleStore.IsUnheardPlaylist(playlist.Id)
+            || _styleStore.FindRewindByPlaylistId(playlist.Id) is not null;
     }
 
     public IEnumerable<ImageType> GetSupportedImages(BaseItem item)
@@ -96,6 +103,7 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
                 {
                     CoverKind.PersonalMix => _painter.RenderPersonalMix(spec.Title, spec.Badge, spec.Color),
                     CoverKind.OnRepeat => _painter.RenderOnRepeat(spec.Badge, spec.Color),
+                    CoverKind.Rewind => _painter.RenderRewind(spec.Title, spec.Owner, spec.Badge),
                     _ => _painter.RenderPrimary(spec.Title, spec.Badge, spec.Color),
                 },
                 ImageType.Backdrop => _painter.RenderBackdrop(spec.Color),
@@ -164,6 +172,16 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
                 Kind: CoverKind.Unheard);
         }
 
+        if (_styleStore.FindRewindByPlaylistId(playlist.Id) is { } rewind)
+        {
+            return new CoverSpec(
+                Title: rewind.Year.ToString(CultureInfo.InvariantCulture),
+                Badge: "AUTO",
+                Color: new SKColor(0x4A, 0x1F, 0xB8),
+                Kind: CoverKind.Rewind,
+                Owner: _userManager.GetUserById(playlist.OwnerUserId)?.Username ?? string.Empty);
+        }
+
         // Title-prefixed playlists go through the parser so we honour
         // the badge and colour for each mode consistently.
         var options = HarmoniePlaylistFilter.TryGetOptions(playlist);
@@ -205,5 +223,5 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
         return idx >= 0 ? name[(idx + 1)..].Trim() : name;
     }
 
-    private sealed record CoverSpec(string Title, string Badge, SKColor Color, CoverKind Kind);
+    private sealed record CoverSpec(string Title, string Badge, SKColor Color, CoverKind Kind, string Owner = "");
 }

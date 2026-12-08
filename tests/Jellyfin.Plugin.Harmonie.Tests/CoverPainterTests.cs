@@ -127,6 +127,35 @@ public class CoverPainterTests
     }
 
     [Fact]
+    public void RenderRewind_returns_a_1024x1024_png()
+    {
+        var painter = new CoverPainter();
+
+        var bytes = painter.RenderRewind("2026", "schomax", "AUTO");
+
+        AssertPng(bytes, expectedWidth: 1024, expectedHeight: 1024);
+    }
+
+    [Fact]
+    public void RenderRewind_is_deterministic_across_calls()
+    {
+        var painter = new CoverPainter();
+
+        Assert.Equal(painter.RenderRewind("2026", "schomax", "AUTO"), painter.RenderRewind("2026", "schomax", "AUTO"));
+    }
+
+    [Fact]
+    public void RenderRewind_differs_per_year_and_per_user()
+    {
+        var painter = new CoverPainter();
+        var cover = painter.RenderRewind("2026", "schomax", "AUTO");
+
+        Assert.NotEqual(cover, painter.RenderRewind("2027", "schomax", "AUTO"));
+        Assert.NotEqual(cover, painter.RenderRewind("2026", "rewind-demo", "AUTO"));
+        Assert.NotEqual(cover, painter.RenderRewind("2026", string.Empty, "AUTO"));
+    }
+
+    [Fact]
     public void RenderOnRepeat_returns_a_1024x1024_png()
     {
         var painter = new CoverPainter();

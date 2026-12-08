@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Standalone Rewind video preview; deliberately not part of the
+    solution so it never affects plugin or CI builds. Renders the video
+    from the tracks in a music folder with made-up listening numbers, so
+    the design can be checked without a Jellyfin server. Run it in the
+    default Debug configuration: the plugin opens its internals to this
+    tool only in Debug builds.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Jellyfin.Plugin.Harmonie/Jellyfin.Plugin.Harmonie.csproj" AdditionalProperties="TargetFrameworks=net10.0" />
+    <!-- Keep in sync with the net10.0 pin in Directory.Build.props; see
+         tools/CoverBanner/CoverBanner.csproj. -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+  </ItemGroup>
+
+</Project>

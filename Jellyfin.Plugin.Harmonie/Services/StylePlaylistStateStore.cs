@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
@@ -80,6 +82,60 @@ public class OnRepeatEntry
 }
 
 /// <summary>
+/// One year's Rewind for a user: the playlist and the secret that
+/// unlocks its video download.
+/// </summary>
+public class RewindEntry
+{
+    public int Year { get; set; }
+
+    /// <summary>
+    /// Jellyfin playlist GUID of the Rewind playlist for <see cref="Year"/>.
+    /// </summary>
+    public string PlaylistGuid { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Random token in the video download link. Whoever holds the link
+    /// can download the video without signing in.
+    /// </summary>
+    public string VideoToken { get; set; } = string.Empty;
+
+    /// <summary>
+    /// False while the Rewind was built before the year ended. A final
+    /// Rewind covers the whole year and is never rebuilt on schedule.
+    /// </summary>
+    public bool IsFinal { get; set; }
+
+    /// <summary>
+    /// When the Rewind was last built to the end. Unset while a build
+    /// has not finished or is waiting to be tried again.
+    /// </summary>
+    public DateTimeOffset BuiltUtc { get; set; }
+
+    /// <summary>
+    /// Builds so far whose video or sound profile failed.
+    /// </summary>
+    public int Attempts { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="Attempts"/> counts builds of the finished year
+    /// rather than builds made while the year was still running.
+    /// </summary>
+    public bool AttemptsAreForFinal { get; set; }
+
+    public RewindEntry Clone() => new()
+    {
+        Year = Year,
+        PlaylistGuid = PlaylistGuid,
+        VideoToken = VideoToken,
+        IsFinal = IsFinal,
+        BuiltUtc = BuiltUtc,
+        Attempts = Attempts,
+        AttemptsAreForFinal = AttemptsAreForFinal,
+    };
+}
+
+/// <summary>
 /// Per-user state for the style cluster playlists.
 /// </summary>
 public class UserStylePlaylistState
@@ -107,6 +163,11 @@ public class UserStylePlaylistState
     /// </summary>
     public string UnheardPlaylistGuid { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The user's Rewinds, one entry per year.
+    /// </summary>
+    public List<RewindEntry> Rewinds { get; set; } = new();
+
     public UserStylePlaylistState Clone() => new()
     {
         Slots = Slots.Select(s => s.Clone()).ToList(),
@@ -114,6 +175,7 @@ public class UserStylePlaylistState
         OnRepeatPlaylistGuid = OnRepeatPlaylistGuid,
         OnRepeatTracks = OnRepeatTracks.Select(t => t.Clone()).ToList(),
         UnheardPlaylistGuid = UnheardPlaylistGuid,
+        Rewinds = Rewinds.Select(r => r.Clone()).ToList(),
     };
 }
 
@@ -217,14 +279,16 @@ public class StylePlaylistStateStore
 
     /// <summary>
     /// True if <paramref name="playlistId"/> is any playlist the plugin
-    /// fills on a user's behalf: a Personal Mix slot, On Repeat or Unheard.
+    /// fills on a user's behalf: a Personal Mix slot, On Repeat, Unheard
+    /// or a Rewind.
     /// Their contents are not the user's own choices, so preference
     /// tracking ignores them.
     /// </summary>
     public bool IsManagedPlaylist(Guid playlistId)
         => FindSlotByPlaylistId(playlistId) is not null
             || IsOnRepeatPlaylist(playlistId)
-            || IsUnheardPlaylist(playlistId);
+            || IsUnheardPlaylist(playlistId)
+            || FindRewindByPlaylistId(playlistId) is not null;
 
     /// <summary>
     /// True if <paramref name="playlistId"/> is any user's On Repeat
@@ -239,6 +303,73 @@ public class StylePlaylistStateStore
     /// </summary>
     public bool IsUnheardPlaylist(Guid playlistId)
         => IsPlaylistOfKind(playlistId, state => state.UnheardPlaylistGuid);
+
+    /// <summary>
+    /// Returns the Rewind entry whose playlist is
+    /// <paramref name="playlistId"/>, or null.
+    /// </summary>
+    public RewindEntry? FindRewindByPlaylistId(Guid playlistId)
+    {
+        var key = playlistId.ToString("N");
+        foreach (var state in Load().Values)
+        {
+            foreach (var rewind in state.Rewinds)
+            {
+                if (string.Equals(rewind.PlaylistGuid, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return rewind.Clone();
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns every user's Rewind entries.
+    /// </summary>
+    public IReadOnlyList<(Guid UserId, RewindEntry Rewind)> GetRewinds()
+    {
+        var rewinds = new List<(Guid UserId, RewindEntry Rewind)>();
+        foreach (var (userKey, state) in Load())
+        {
+            if (Guid.TryParseExact(userKey, "N", out var userId))
+            {
+                rewinds.AddRange(state.Rewinds.Select(rewind => (userId, rewind.Clone())));
+            }
+        }
+
+        return rewinds;
+    }
+
+    /// <summary>
+    /// Returns the user and Rewind entry a video download token belongs
+    /// to, or null. Every stored token is compared in constant time so a
+    /// response time does not reveal how much of a guess matched.
+    /// </summary>
+    public (Guid UserId, RewindEntry Rewind)? FindRewindByVideoToken(string token)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        var candidate = Encoding.UTF8.GetBytes(token);
+        (Guid UserId, RewindEntry Rewind)? match = null;
+        foreach (var (userKey, state) in Load())
+        {
+            foreach (var rewind in state.Rewinds)
+            {
+                if (CryptographicOperations.FixedTimeEquals(candidate, Encoding.UTF8.GetBytes(rewind.VideoToken))
+                    && Guid.TryParseExact(userKey, "N", out var userId))
+                {
+                    match = (userId, rewind.Clone());
+                }
+            }
+        }
+
+        return match;
+    }
 
     private bool IsPlaylistOfKind(Guid playlistId, Func<UserStylePlaylistState, string> playlistGuid)
     {

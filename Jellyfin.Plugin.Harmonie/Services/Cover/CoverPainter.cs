@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using SkiaSharp;
 
 namespace Jellyfin.Plugin.Harmonie.Services.Cover;
@@ -28,7 +29,7 @@ public sealed class CoverPainter
     // need its own ladder.
     private static readonly float[] TitleSizesSquare = { 220f, 180f, 150f, 120f, 96f, 76f };
 
-    private readonly Lazy<SKTypeface> _typeface = new(LoadEmbeddedTypeface);
+    private readonly Lazy<SKTypeface> _typeface = new(() => LoadEmbeddedTypeface("Inter-Bold.ttf"));
 
     /// <summary>
     /// Renders a 1024×1024 primary cover. Returns PNG bytes.
@@ -71,6 +72,74 @@ public sealed class CoverPainter
         DrawBackground(canvas, top, bottom, info.Width, info.Height);
         DrawBadge(canvas, badge);
         DrawStackedTitle(canvas, "Personal Mix", styleLabel, info.Width, info.Height);
+        DrawWordmark(canvas, info.Width, info.Height);
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
+        return data.ToArray();
+    }
+
+    /// <summary>
+    /// Renders a 1024×1024 primary cover for a Rewind playlist in the
+    /// look of the Rewind video's opening: "{user}'s Rewind" over the
+    /// year in the display font, on rings and a deep violet ground. An
+    /// empty <paramref name="userName"/> leaves the name out.
+    /// </summary>
+    public byte[] RenderRewind(string year, string userName, string badge)
+    {
+        const float Center = 512f;
+        const float RingY = 540f;
+        var accent = new SKColor(0xC6, 0xFF, 0x3D);
+
+        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+
+        DrawBackground(canvas, new SKColor(0x4A, 0x10, 0xC0), new SKColor(0x10, 0x00, 0x2B), info.Width, info.Height);
+        DrawGlow(canvas, new SKPoint(860f, 240f), 640f, new SKColor(0xF7, 0x25, 0x85).WithAlpha(0x80));
+        DrawGlow(canvas, new SKPoint(120f, 900f), 560f, accent.WithAlpha(0x30));
+
+        for (var i = 0; i < 6; i++)
+        {
+            using var ring = new SKPaint
+            {
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 6f,
+                Color = accent.WithAlpha((byte)(0x66 - (i * 14))),
+            };
+            canvas.DrawCircle(Center, RingY, 190f + (i * 105f), ring);
+        }
+
+        using (var art = new RewindArt())
+        {
+            var label = string.IsNullOrWhiteSpace(userName)
+                ? "REWIND"
+                : $"{Possessive.Format(userName)} Rewind".ToUpperInvariant();
+            art.Tracked(
+                canvas,
+                label,
+                Center,
+                330f,
+                64f,
+                SKColors.White,
+                title: true,
+                maxWidth: info.Width - (Margin * 2));
+            art.Text(
+                canvas,
+                year,
+                Center,
+                RingY + 140f,
+                390f,
+                accent,
+                align: RewindAlign.Center,
+                maxWidth: info.Width - (Margin * 2),
+                shrink: true,
+                title: true);
+        }
+
+        DrawBadge(canvas, badge);
         DrawWordmark(canvas, info.Width, info.Height);
 
         using var image = surface.Snapshot();
@@ -222,6 +291,21 @@ public sealed class CoverPainter
             IsAntialias = true,
         };
         canvas.DrawRect(new SKRect(0, 0, width, height), paint);
+    }
+
+    private static void DrawGlow(SKCanvas canvas, SKPoint center, float radius, SKColor color)
+    {
+        using var paint = new SKPaint
+        {
+            Shader = SKShader.CreateRadialGradient(
+                center,
+                radius,
+                new[] { color, color.WithAlpha(0) },
+                GradientPositions,
+                SKShaderTileMode.Clamp),
+            IsAntialias = true,
+        };
+        canvas.DrawCircle(center, radius, paint);
     }
 
     private void DrawBadge(SKCanvas canvas, string label)
@@ -514,20 +598,22 @@ public sealed class CoverPainter
         }
     }
 
-    private static SKTypeface LoadEmbeddedTypeface()
+    /// <summary>
+    /// Loads one of the OFL-licensed fonts bundled under Resources.
+    /// </summary>
+    internal static SKTypeface LoadEmbeddedTypeface(string fileName)
     {
-        // Bundled OFL-licensed Inter Bold. Loaded once and cached.
         var assembly = Assembly.GetExecutingAssembly();
-        var resourceName = assembly.GetName().Name + ".Resources.Inter-Bold.ttf";
+        var resourceName = assembly.GetName().Name + ".Resources." + fileName;
         using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException(
-                "Embedded font Inter-Bold.ttf is missing.");
+                $"Embedded font {fileName} is missing.");
 
         using var ms = new MemoryStream();
         stream.CopyTo(ms);
         ms.Position = 0;
         return SKTypeface.FromStream(ms)
             ?? throw new InvalidOperationException(
-                "SkiaSharp could not parse the embedded Inter-Bold font.");
+                $"SkiaSharp could not parse the embedded font {fileName}.");
     }
 }

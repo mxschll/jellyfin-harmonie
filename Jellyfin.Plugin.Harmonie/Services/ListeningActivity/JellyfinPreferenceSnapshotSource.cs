@@ -92,7 +92,7 @@ internal sealed class JellyfinPreferenceSnapshotSource : IListeningPreferenceSna
     /// <summary>
     /// A playlist counts as a preference signal only when its contents are
     /// the user's own choices: it has an owner and the plugin does not fill
-    /// it (no prefix, not a Personal Mix, On Repeat or Unheard playlist).
+    /// it (no prefix, not a Personal Mix, On Repeat, Unheard or Rewind playlist).
     /// </summary>
     internal static bool ShouldTrack(
         Playlist playlist,
