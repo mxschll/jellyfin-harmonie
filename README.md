@@ -80,9 +80,7 @@ One playlist per user with tracks they have never played, ranked by how close th
 
 ### Rewind
 
-Off by default; turn it on in the plugin settings. One playlist per user and year with the tracks they played most, up to 100. It is built in December from the year so far and completed after the year ends. It appears once the user has played five different tracks, and counts the listens recorded since the plugin was installed.
-
-The playlist description links to a video of the year: minutes listened, top artists, top tracks, the sound of the year and the busiest month, set to clips of those tracks. Anyone who has the link can download the video without signing in. Deleting the playlist ends the link and removes the video, and that year's Rewind stays deleted.
+One playlist per user and year with the tracks they played most, up to 100. It is built in December and completed after the year ends, and appears once the user has played five different tracks. The playlist description links to a video of the year: minutes listened, top artists, top tracks, the sound of the year and the busiest month, set to clips of those tracks. Turn Rewind on in the plugin settings.
 
 ## Prefix playlists
 
