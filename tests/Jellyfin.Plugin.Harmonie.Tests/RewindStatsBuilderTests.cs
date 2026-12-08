@@ -79,10 +79,13 @@ public sealed class RewindStatsBuilderTests
         var stats = Build(listens, artistImage: name => name == "Aphex Twin" ? "/artists/aphex.jpg" : null);
 
         Assert.Equal(2, stats.DistinctArtists);
-        Assert.Equal(new RewindArtist("Aphex Twin", 4, "/artists/aphex.jpg"), stats.TopArtists[0]);
+        // Each artist carries the cover of their most-played track.
+        Assert.Equal(new RewindArtist("Aphex Twin", 4, "/artists/aphex.jpg", "/covers/saw.jpg"), stats.TopArtists[0]);
 
-        // No artist image: the cover of the artist's top track stands in.
-        Assert.Equal(new RewindArtist("Boards of Canada", 3, "/covers/mhtrtc.jpg"), stats.TopArtists[1]);
+        // No artist image: that cover stands in for it.
+        Assert.Equal(
+            new RewindArtist("Boards of Canada", 3, "/covers/mhtrtc.jpg", "/covers/mhtrtc.jpg"),
+            stats.TopArtists[1]);
     }
 
     [Fact]

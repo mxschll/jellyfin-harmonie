@@ -33,7 +33,12 @@ internal sealed record RewindTrack(
     string? AudioPath,
     double? DurationSeconds);
 
-internal sealed record RewindArtist(string Name, long Plays, string? ImagePath);
+/// <summary>
+/// A top artist. <paramref name="ImagePath"/> is the artist's picture,
+/// or the cover of their most-played track when they have none;
+/// <paramref name="TopTrackImagePath"/> is always that cover.
+/// </summary>
+internal sealed record RewindArtist(string Name, long Plays, string? ImagePath, string? TopTrackImagePath);
 
 internal sealed record RewindStyle(string Name, double Share);
 

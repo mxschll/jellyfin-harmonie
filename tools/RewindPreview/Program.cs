@@ -58,7 +58,7 @@ foreach (var (file, index) in files.Select((file, index) => (file, index)))
 tracks = tracks.OrderByDescending(track => track.Plays).ToList();
 var artists = tracks
     .GroupBy(track => track.Artist)
-    .Select(group => new RewindArtist(group.Key, group.Sum(track => track.Plays), group.First().ImagePath))
+    .Select(group => new RewindArtist(group.Key, group.Sum(track => track.Plays), group.First().ImagePath, group.First().ImagePath))
     .OrderByDescending(artist => artist.Plays)
     .Take(5)
     .ToList();

@@ -245,13 +245,15 @@ internal static class RewindVideoEncoder
             }
 
             graph.Append(CultureInfo.InvariantCulture, $"[{mixed}]afade=t=in:d=0.6,afade=t=out:st={Seconds(durationSeconds - 2)}:d=2[aout]");
-            arguments.AddRange(new[] { "-filter_complex", graph.ToString(), "-map", "[aout]", "-c:a", "aac", "-b:a", "192k" });
+            arguments.AddRange(new[] { "-filter_complex", graph.ToString(), "-map", "[aout]", "-c:a", "aac", "-b:a", "128k" });
         }
 
+        // The frames are flat colour, gradients and sharp type, which
+        // x264's animation tuning packs far smaller than its default.
         arguments.AddRange(new[]
         {
             "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-tune", "animation",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-movflags", "+faststart",
             "-t", Seconds(durationSeconds),

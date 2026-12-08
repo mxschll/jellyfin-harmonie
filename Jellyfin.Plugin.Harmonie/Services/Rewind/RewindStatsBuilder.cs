@@ -129,7 +129,8 @@ internal static class RewindStatsBuilder
                 .Select(artist => new RewindArtist(
                     artist.Name,
                     artist.Plays,
-                    artistImage(artist.Name) ?? artist.TopTrackImage))
+                    artistImage(artist.Name) ?? artist.TopTrackImage,
+                    artist.TopTrackImage))
                 .ToList(),
             MinutesByMonth: minutesByMonth,
             PeakMonthTrackIds: peakMonthTrackIds,

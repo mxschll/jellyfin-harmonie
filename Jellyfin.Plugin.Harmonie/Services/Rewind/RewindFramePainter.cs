@@ -71,25 +71,25 @@ internal sealed class RewindFramePainter : IDisposable
             start += duration;
         }
 
-        Add(RewindSceneKind.Intro, 5.5);
-        Add(RewindSceneKind.Minutes, 6.5);
+        Add(RewindSceneKind.Intro, 6.5);
+        Add(RewindSceneKind.Minutes, 7.5);
         if (stats.TopArtists.Count > 0)
         {
-            Add(RewindSceneKind.Artists, 7.0);
+            Add(RewindSceneKind.Artists, 8.0);
         }
 
-        Add(RewindSceneKind.Tracks, 7.5);
+        Add(RewindSceneKind.Tracks, 8.5);
         if (stats.Sound is { Styles.Count: > 0 })
         {
-            Add(RewindSceneKind.Sound, 7.0);
+            Add(RewindSceneKind.Sound, 8.0);
         }
 
         if (stats.MinutesByMonth.Count(minutes => minutes > 0) > 1)
         {
-            Add(RewindSceneKind.Months, 6.5);
+            Add(RewindSceneKind.Months, 7.5);
         }
 
-        Add(RewindSceneKind.Summary, 8.0);
+        Add(RewindSceneKind.Summary, 9.0);
         Duration = start;
     }
 
@@ -524,14 +524,16 @@ internal sealed class RewindFramePainter : IDisposable
             maxWidth: ContentWidth,
             title: true);
 
+        // One cover per top artist, of their most-played track: the top
+        // tracks themselves often share an album and so a cover.
         const int Cover = 164;
-        for (var i = 0; i < Math.Min(ListSize, _stats.TopTracks.Count); i++)
+        for (var i = 0; i < Math.Min(ListSize, _stats.TopArtists.Count); i++)
         {
-            var track = _stats.TopTracks[i];
+            var artist = _stats.TopArtists[i];
             _art.Picture(
                 canvas,
-                track.ImagePath,
-                track.Title,
+                artist.TopTrackImagePath,
+                artist.Name,
                 Margin + (i * (Cover + 20f)),
                 420f,
                 Cover,
