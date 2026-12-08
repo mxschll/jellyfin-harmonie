@@ -60,7 +60,7 @@ The settings page shows live harmonie scan progress:
 
 ## Use it
 
-Once harmonie finishes its first library scan, which can take several hours for a large library, Instant Mix works from the first tap. The per-user playlists build from listening data, so they appear and grow over the first days of use. Scheduled tasks under Dashboard > Scheduled Tasks rebuild them; run a task by hand or change its schedule there. Each playlist type is on by default and can be toggled and tuned in the plugin settings.
+Once harmonie finishes its first library scan, which can take several hours for a large library, Instant Mix works from the first tap. The per-user playlists build from listening data, so they appear and grow over the first days of use. Scheduled tasks under Dashboard > Scheduled Tasks rebuild them; run a task by hand or change its schedule there. Each playlist type can be toggled and tuned in the plugin settings; all are on by default except Rewind.
 
 ### Song Radio / Instant Mix
 
@@ -80,7 +80,7 @@ One playlist per user with tracks they have never played, ranked by how close th
 
 ### Rewind
 
-One playlist per user and year with the tracks they played most, up to 100. It is built in December from the year so far and completed after the year ends. It appears once the user has played five different tracks, and counts the listens recorded since the plugin was installed.
+Off by default; turn it on in the plugin settings. One playlist per user and year with the tracks they played most, up to 100. It is built in December from the year so far and completed after the year ends. It appears once the user has played five different tracks, and counts the listens recorded since the plugin was installed.
 
 The playlist description links to a video of the year: minutes listened, top artists, top tracks, the sound of the year and the busiest month, set to clips of those tracks. Anyone who has the link can download the video without signing in. Deleting the playlist ends the link and removes the video, and that year's Rewind stays deleted.
 

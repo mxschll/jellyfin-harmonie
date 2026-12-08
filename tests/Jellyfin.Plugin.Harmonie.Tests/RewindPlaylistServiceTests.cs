@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Jellyfin.Plugin.Harmonie.Configuration;
 using Jellyfin.Plugin.Harmonie.HarmonieApi;
 using Jellyfin.Plugin.Harmonie.Services;
 using Jellyfin.Plugin.Harmonie.Services.Rewind;
@@ -18,6 +19,12 @@ public sealed class RewindPlaylistServiceTests
     private const string PlaylistGuid = "0db11edd9fb852bddbdd3498dfe607e0";
 
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2027-01-01T03:00:05Z");
+
+    [Fact]
+    public void Rewind_is_off_until_an_administrator_turns_it_on()
+    {
+        Assert.False(new PluginConfiguration().EnableRewindPlaylists);
+    }
 
     [Fact]
     public void December_works_on_the_running_year()

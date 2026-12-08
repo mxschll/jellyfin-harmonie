@@ -177,8 +177,7 @@
                             document.querySelector('#PersonalMixVariation').value = readVariation(config, 'PersonalMixVariation');
                             document.querySelector('#EnableUnheardPlaylists').checked =
                                 config.EnableUnheardPlaylists === undefined ? true : !!config.EnableUnheardPlaylists;
-                            document.querySelector('#EnableRewindPlaylists').checked =
-                                config.EnableRewindPlaylists === undefined ? true : !!config.EnableRewindPlaylists;
+                            document.querySelector('#EnableRewindPlaylists').checked = !!config.EnableRewindPlaylists;
                             document.querySelector('#UnheardPlaylistN').value = config.UnheardPlaylistN || 30;
                             document.querySelector('#UnheardPlaylistDays').value = config.UnheardPlaylistDays || 90;
                             Dashboard.hideLoadingMsg();
