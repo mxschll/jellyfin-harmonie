@@ -24,6 +24,18 @@ The plugin targets `net8.0` (Jellyfin 10.10.x), `net9.0` (Jellyfin 10.11.x) and 
 
 Namespace moves between Jellyfin's data and database packages are handled by per-target `Using` aliases in `Directory.Build.props`; the few remaining API differences live in `#if` blocks and in `JellyfinCompat`, which probes the host at runtime for changes within the 10.11 line.
 
+## Pre-releases
+
+The Pre-release workflow publishes a test build of any branch without touching the stable catalog. Start it under Actions > Pre-release > Run workflow and pick the branch; only the repository owner can run it. It builds and tests the branch's latest commit, then replaces the GitHub release tagged `prerelease` with one ZIP per ABI and a `manifest.json`. There is one pre-release at a time, so a run on another branch replaces the previous build.
+
+A server gets test builds once this URL is added under Dashboard > Catalog > Repositories:
+
+```
+https://github.com/mxschll/jellyfin-harmonie/releases/download/prerelease/manifest.json
+```
+
+Test builds are versioned `X.Y.9nn`, with `X.Y` taken from the latest release. Jellyfin installs the highest version it finds, so a test build wins over every release of that line, and the next minor or major release replaces it. To go back to a stable release before that, uninstall the plugin and install it again.
+
 ## REST endpoints
 
 All under `/Plugins/Harmonie`, all require an authenticated Jellyfin user.
