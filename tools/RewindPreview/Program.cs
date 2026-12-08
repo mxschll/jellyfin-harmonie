@@ -3,10 +3,11 @@ using System.Text.Json;
 using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using SkiaSharp;
 
-// Usage: RewindPreview <music-folder> <output.mp4> [frames-folder]
+// Usage: RewindPreview <music-folder> <output.mp4> [frames-folder] [since-month]
 // Reads tags and embedded covers from up to 40 tracks in the folder,
 // invents a year of listening for them, and renders the Rewind video.
-// With a frames folder it also writes one PNG per scene.
+// With a frames folder it also writes one PNG per scene. A since-month
+// (2 to 12) previews a Rewind that starts part way through the year.
 
 if (args.Length < 2)
 {
@@ -70,6 +71,8 @@ var stats = new RewindStats(
     TopTracks: tracks,
     TopArtists: artists,
     MinutesByMonth: new long[] { 2900, 3400, 4100, 3800, 4600, 5200, 3100, 6900, 4400, 3900, 4300, 1613 },
+    PeakMonthTrackIds: tracks.Skip(7).Take(3).Select(track => track.ItemId).ToList(),
+    SinceMonth: args.Length > 3 ? int.Parse(args[3]) : null,
     Sound: new RewindSound(
         new[]
         {
@@ -79,7 +82,8 @@ var stats = new RewindStats(
             new RewindStyle("UK Garage", 0.17),
             new RewindStyle("Trap", 0.09),
         },
-        Bpm: 128.4));
+        Bpm: 128.4,
+        TopStyleTrackIds: tracks.Skip(11).Take(3).Select(track => track.ItemId).ToList()));
 
 if (framesFolder is not null)
 {

@@ -25,13 +25,16 @@ internal static class RewindStatsBuilder
     /// <param name="artistImage">Looks up an artist's image path, or null;
     /// the cover of the artist's most-played track stands in.</param>
     /// <param name="timeZone">Zone that decides which month a listen falls in.</param>
+    /// <param name="firstListenUtc">The user's earliest recorded listen in
+    /// any year, which tells whether the whole year was recorded.</param>
     public static RewindStats Build(
         int year,
         string userName,
         IReadOnlyList<RewindListen> listens,
         Func<Guid, RewindTrackInfo?> describe,
         Func<string, string?> artistImage,
-        TimeZoneInfo timeZone)
+        TimeZoneInfo timeZone,
+        DateTimeOffset? firstListenUtc)
     {
         var ticksByMonth = new long[12];
         long totalTicks = 0;
@@ -88,6 +91,29 @@ internal static class RewindStatsBuilder
             .ThenByDescending(artist => artist.ListenTicks)
             .ToList();
 
+        var topTracks = ranked.Take(MaximumTracks).Select(entry => entry.Track).ToList();
+        var minutesByMonth = ticksByMonth.Select(ticks => ticks / TimeSpan.TicksPerMinute).ToList();
+        var peakMonth = minutesByMonth.IndexOf(minutesByMonth.Max()) + 1;
+        var topTrackIds = topTracks.Select(track => track.ItemId).ToHashSet();
+        var peakMonthTrackIds = listens
+            .Where(listen => listen.CountedAsPlay && topTrackIds.Contains(listen.ItemId))
+            .Where(listen =>
+            {
+                var local = TimeZoneInfo.ConvertTime(listen.StoppedUtc, timeZone);
+                return local.Year == year && local.Month == peakMonth;
+            })
+            .GroupBy(listen => listen.ItemId)
+            .OrderByDescending(group => group.Count())
+            .ThenByDescending(group => group.Sum(listen => listen.ListenTicks))
+            .Take(MaximumArtists)
+            .Select(group => group.Key)
+            .ToList();
+
+        var firstListen = firstListenUtc is { } first ? TimeZoneInfo.ConvertTime(first, timeZone) : (DateTimeOffset?)null;
+        int? sinceMonth = firstListen is { } started && started.Year == year && started.Month > 1
+            ? started.Month
+            : null;
+
         return new RewindStats(
             year,
             userName,
@@ -95,7 +121,7 @@ internal static class RewindStatsBuilder
             Plays: ranked.Sum(entry => entry.Track.Plays),
             DistinctTracks: ranked.Count,
             DistinctArtists: artists.Count,
-            TopTracks: ranked.Take(MaximumTracks).Select(entry => entry.Track).ToList(),
+            TopTracks: topTracks,
             TopArtists: artists
                 .Take(MaximumArtists)
                 .Select(artist => new RewindArtist(
@@ -103,7 +129,9 @@ internal static class RewindStatsBuilder
                     artist.Plays,
                     artistImage(artist.Name) ?? artist.TopTrackImage))
                 .ToList(),
-            MinutesByMonth: ticksByMonth.Select(ticks => ticks / TimeSpan.TicksPerMinute).ToList(),
+            MinutesByMonth: minutesByMonth,
+            PeakMonthTrackIds: peakMonthTrackIds,
+            SinceMonth: sinceMonth,
             Sound: null);
     }
 }

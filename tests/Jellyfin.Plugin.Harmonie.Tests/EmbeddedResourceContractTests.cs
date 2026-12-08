@@ -20,6 +20,7 @@ public class EmbeddedResourceContractTests
     [InlineData("Jellyfin.Plugin.Harmonie.Configuration.prefixPlaylistsPage.html")]
     [InlineData("Jellyfin.Plugin.Harmonie.Configuration.statusPage.html")]
     [InlineData("Jellyfin.Plugin.Harmonie.Resources.Inter-Bold.ttf")]
+    [InlineData("Jellyfin.Plugin.Harmonie.Resources.BricolageGrotesque96pt-ExtraBold.ttf")]
     public void Plugin_assembly_embeds_resource(string name)
     {
         var names = typeof(CoverPainter).Assembly.GetManifestResourceNames();

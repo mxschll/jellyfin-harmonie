@@ -410,6 +410,20 @@ public sealed class ListeningActivityStore
         return result;
     }
 
+    /// <summary>
+    /// Returns when the user's earliest recorded listen ended, or null
+    /// when none is recorded.
+    /// </summary>
+    internal DateTimeOffset? GetFirstListenUtc(Guid userId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT MIN(stopped_utc) FROM playback_events WHERE user_id = $user_id;";
+        command.Parameters.AddWithValue("$user_id", FormatGuid(userId));
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadDate(reader, 0) : null;
+    }
+
     internal void UpsertPlaybackSessions(
         IReadOnlyList<PlaybackSessionCheckpoint> checkpoints)
     {

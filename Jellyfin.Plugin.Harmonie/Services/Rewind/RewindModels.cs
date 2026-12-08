@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Jellyfin.Plugin.Harmonie.Services.Rewind;
 
@@ -38,12 +39,21 @@ internal sealed record RewindStyle(string Name, double Share);
 
 /// <summary>
 /// The audio profile of the year, from harmonie's analysis of the
-/// most-played tracks.
+/// most-played tracks. <paramref name="TopStyleTrackIds"/> are the top
+/// tracks that sound most like the first style, strongest first.
 /// </summary>
-internal sealed record RewindSound(IReadOnlyList<RewindStyle> Styles, double? Bpm);
+internal sealed record RewindSound(
+    IReadOnlyList<RewindStyle> Styles,
+    double? Bpm,
+    IReadOnlyList<Guid> TopStyleTrackIds);
 
 /// <summary>
 /// Everything one user's Rewind shows for one year.
+/// <paramref name="PeakMonthTrackIds"/> are the top tracks played most
+/// in the month with the most listening, most-played first.
+/// <paramref name="SinceMonth"/> is the month, 1 to 12, in which the
+/// user's listening was first recorded when that was after January of
+/// the year; null when the Rewind covers the whole year.
 /// </summary>
 internal sealed record RewindStats(
     int Year,
@@ -55,4 +65,15 @@ internal sealed record RewindStats(
     IReadOnlyList<RewindTrack> TopTracks,
     IReadOnlyList<RewindArtist> TopArtists,
     IReadOnlyList<long> MinutesByMonth,
-    RewindSound? Sound);
+    IReadOnlyList<Guid> PeakMonthTrackIds,
+    int? SinceMonth,
+    RewindSound? Sound)
+{
+    /// <summary>
+    /// Gets " since October" for a Rewind that starts part way through
+    /// the year, otherwise an empty string.
+    /// </summary>
+    public string SinceText => SinceMonth is { } month
+        ? " since " + CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month)
+        : string.Empty;
+}

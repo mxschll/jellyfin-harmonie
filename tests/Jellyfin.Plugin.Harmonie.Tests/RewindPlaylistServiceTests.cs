@@ -74,6 +74,16 @@ public sealed class RewindPlaylistServiceTests
     }
 
     [Fact]
+    public void Overview_of_a_year_recorded_from_october_says_so()
+    {
+        var overview = RewindPlaylistService.BuildOverview(Stats() with { SinceMonth = 10 }, videoToken: null);
+
+        Assert.Equal(
+            "Your 2026 in music since October: 48,213 minutes, 9,120 plays, 1,404 tracks and 312 artists.",
+            overview);
+    }
+
+    [Fact]
     public void Overview_without_a_video_has_no_link()
     {
         var overview = RewindPlaylistService.BuildOverview(Stats(), videoToken: null);
@@ -96,10 +106,10 @@ public sealed class RewindPlaylistServiceTests
     [Fact]
     public void Sound_weights_styles_and_tempo_by_plays()
     {
-        var house = Track(bpm: 124, ("Electronic---House", 0.8), ("Electronic---Techno", 0.2));
-        var techno = Track(bpm: 140, ("Electronic---Techno", 0.6));
+        var house = Analysis(bpm: 124, ("Electronic---House", 0.8), ("Electronic---Techno", 0.2));
+        var techno = Analysis(bpm: 140, ("Electronic---Techno", 0.6));
 
-        var sound = RewindPlaylistService.BuildSound(new[] { (3L, house), (1L, techno) });
+        var sound = RewindPlaylistService.BuildSound(new[] { (Played(3), house), (Played(1), techno) });
 
         Assert.NotNull(sound);
         Assert.Equal(new[] { "House", "Techno" }, sound.Styles.Select(style => style.Name));
@@ -109,9 +119,28 @@ public sealed class RewindPlaylistServiceTests
     }
 
     [Fact]
+    public void Sound_names_the_tracks_most_typical_of_the_top_style()
+    {
+        var mostlyHouse = Played(9);
+        var pureHouse = Played(2);
+        var techno = Played(1);
+
+        var sound = RewindPlaylistService.BuildSound(new[]
+        {
+            (mostlyHouse, Analysis(bpm: 124, ("Electronic---House", 0.6), ("Electronic---Techno", 0.3))),
+            (pureHouse, Analysis(bpm: 126, ("Electronic---House", 0.9))),
+            (techno, Analysis(bpm: 140, ("Electronic---Techno", 0.8))),
+        });
+
+        Assert.NotNull(sound);
+        Assert.Equal("House", sound.Styles[0].Name);
+        Assert.Equal(new[] { pureHouse.ItemId, mostlyHouse.ItemId }, sound.TopStyleTrackIds);
+    }
+
+    [Fact]
     public void Sound_is_absent_when_no_track_has_styles()
     {
-        var sound = RewindPlaylistService.BuildSound(new[] { (5L, Track(bpm: 120)) });
+        var sound = RewindPlaylistService.BuildSound(new[] { (Played(5), Analysis(bpm: 120)) });
 
         Assert.Null(sound);
     }
@@ -126,9 +155,14 @@ public sealed class RewindPlaylistServiceTests
         TopTracks: Array.Empty<RewindTrack>(),
         TopArtists: Array.Empty<RewindArtist>(),
         MinutesByMonth: new long[12],
+        PeakMonthTrackIds: Array.Empty<Guid>(),
+        SinceMonth: null,
         Sound: null);
 
-    private static ResolvedTrack Track(double bpm, params (string Style, double Probability)[] styles)
+    private static RewindTrack Played(long plays)
+        => new(Guid.NewGuid(), "Xtal", "Aphex Twin", plays, ImagePath: null, AudioPath: null, DurationSeconds: 294);
+
+    private static ResolvedTrack Analysis(double bpm, params (string Style, double Probability)[] styles)
     {
         var track = new ResolvedTrack { Bpm = bpm };
         foreach (var (style, probability) in styles)

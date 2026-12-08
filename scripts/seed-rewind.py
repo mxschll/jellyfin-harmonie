@@ -57,6 +57,7 @@ def main():
     parser.add_argument("--password", help="password for the user when it is created")
     parser.add_argument("--year", type=int, default=dt.date.today().year)
     parser.add_argument("--listens", type=int, default=6000)
+    parser.add_argument("--since-month", type=int, default=1, help="first month with listens, to try a Rewind that starts part way through the year")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     args = parser.parse_args()
 
@@ -84,7 +85,7 @@ def main():
     track_weights = [1 / (rank + 1) ** 0.9 for rank in range(len(tracks))]
 
     now = dt.datetime.now(dt.timezone.utc)
-    start = dt.datetime(args.year, 1, 1, tzinfo=dt.timezone.utc)
+    start = dt.datetime(args.year, args.since_month, 1, tzinfo=dt.timezone.utc)
     end = min(now, dt.datetime(args.year + 1, 1, 1, tzinfo=dt.timezone.utc))
     days = [start + dt.timedelta(days=n) for n in range((end - start).days)]
     day_weights = [MONTH_WEIGHTS[day.month - 1] for day in days]

@@ -34,7 +34,7 @@ public sealed class RewindVideoTests : IDisposable
                 RewindSceneKind.Summary,
             },
             painter.Scenes.Select(scene => scene.Kind));
-        Assert.Equal(47.0, painter.Duration);
+        Assert.Equal(48.0, painter.Duration);
     }
 
     [Fact]
@@ -69,24 +69,47 @@ public sealed class RewindVideoTests : IDisposable
     }
 
     [Fact]
-    public void Music_puts_the_top_track_under_the_tracks_scene_and_the_top_artist_under_the_artists_scene()
+    public void Each_scene_plays_the_music_it_is_about()
     {
         var stats = Stats(withAudioFiles: true);
         using var painter = new RewindFramePainter(stats);
 
         var clips = RewindVideoEncoder.PlanAudio(stats, painter.Scenes);
 
-        // Xtal is the top track and Tha the next by the top artist; the
-        // other scenes take the rest in rank order, then start over.
         Assert.Equal(
-            new[] { "roygbiv.flac", "ageispolis.flac", "tha.flac", "xtal.flac", "olson.flac", "xtal.flac", "tha.flac" },
+            new[]
+            {
+                "roygbiv.flac",    // intro: highest-ranked track no other scene uses
+                "pulsewidth.flac", // minutes: the next one
+                "tha.flac",        // artists: Aphex Twin's next track after the top track
+                "xtal.flac",       // tracks: the top track
+                "ageispolis.flac", // sound: most typical of the top style; Xtal is taken
+                "olson.flac",      // months: most played in the peak month
+                "xtal.flac",       // summary: the top track again
+            },
             clips.Select(clip => Path.GetFileName(clip.Path)));
 
         // Scene lengths plus the 1.5 second crossfade, except the last.
-        Assert.Equal(new[] { 6.0, 8.0, 8.5, 9.0, 8.5, 8.0, 8.0 }, clips.Select(clip => clip.DurationSeconds));
+        Assert.Equal(new[] { 7.0, 8.0, 8.5, 9.0, 8.5, 8.0, 8.0 }, clips.Select(clip => clip.DurationSeconds));
 
-        // Xtal runs 294 seconds; its clip starts 35% in.
+        // Xtal runs 294 seconds: 35% in under the tracks scene, 65% in
+        // under the summary.
         Assert.Equal(102.9, clips[3].StartSeconds, precision: 6);
+        Assert.Equal(191.1, clips[6].StartSeconds, precision: 6);
+    }
+
+    [Fact]
+    public void A_small_library_starts_over_instead_of_going_silent()
+    {
+        var stats = Stats(withAudioFiles: true);
+        stats = stats with { TopTracks = stats.TopTracks.Take(2).ToList() };
+        using var painter = new RewindFramePainter(stats);
+
+        var clips = RewindVideoEncoder.PlanAudio(stats, painter.Scenes);
+
+        Assert.Equal(
+            new[] { "xtal.flac", "tha.flac", "tha.flac", "xtal.flac", "xtal.flac", "tha.flac", "xtal.flac" },
+            clips.Select(clip => Path.GetFileName(clip.Path)));
     }
 
     [Fact]
@@ -141,6 +164,9 @@ public sealed class RewindVideoTests : IDisposable
             return new RewindTrack(Guid.NewGuid(), title, artist, plays, ImagePath: null, AudioPath: file, seconds);
         }
 
+        var xtal = Track("Xtal", "Aphex Twin", 141, 294);
+        var ageispolis = Track("Ageispolis", "Aphex Twin", 40, 321);
+        var olson = Track("Olson", "Boards of Canada", 33, 91);
         return new RewindStats(
             Year: 2026,
             UserName: "max",
@@ -150,11 +176,12 @@ public sealed class RewindVideoTests : IDisposable
             DistinctArtists: 312,
             TopTracks: new[]
             {
-                Track("Xtal", "Aphex Twin", 141, 294),
+                xtal,
                 Track("Tha", "Aphex Twin", 72, 547),
                 Track("Roygbiv", "Boards of Canada", 51, 151),
-                Track("Ageispolis", "Aphex Twin", 40, 321),
-                Track("Olson", "Boards of Canada", 33, 91),
+                ageispolis,
+                olson,
+                Track("Pulsewidth", "Aphex Twin", 30, 227),
             },
             TopArtists: new[]
             {
@@ -162,8 +189,11 @@ public sealed class RewindVideoTests : IDisposable
                 new RewindArtist("Boards of Canada", 84, null),
             },
             MinutesByMonth: new long[] { 2900, 3400, 4100, 3800, 4600, 5200, 3100, 6900, 4400, 3900, 4300, 1613 },
+            PeakMonthTrackIds: new[] { olson.ItemId },
+            SinceMonth: null,
             Sound: new RewindSound(
                 new[] { new RewindStyle("IDM", 0.52), new RewindStyle("Ambient", 0.31) },
-                Bpm: 104));
+                Bpm: 104,
+                TopStyleTrackIds: new[] { xtal.ItemId, ageispolis.ItemId }));
     }
 }

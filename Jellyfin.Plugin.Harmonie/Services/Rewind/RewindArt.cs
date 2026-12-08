@@ -22,7 +22,8 @@ internal sealed class RewindArt : IDisposable
 {
     private const string Ellipsis = "…";
 
-    private readonly SKTypeface _typeface = CoverPainter.LoadEmbeddedTypeface();
+    private readonly SKTypeface _body = CoverPainter.LoadEmbeddedTypeface("Inter-Bold.ttf");
+    private readonly SKTypeface _title = CoverPainter.LoadEmbeddedTypeface("BricolageGrotesque96pt-ExtraBold.ttf");
     private readonly Dictionary<int, SKTypeface?> _fallbacks = new();
     private readonly Dictionary<(string Path, int Size), SKImage?> _images = new();
 
@@ -38,26 +39,20 @@ internal sealed class RewindArt : IDisposable
             fallback?.Dispose();
         }
 
-        _typeface.Dispose();
+        _body.Dispose();
+        _title.Dispose();
     }
 
-    public float Measure(string text, float size)
-    {
-#if NET8_0
-        using var paint = new SKPaint { Typeface = TypefaceFor(text), TextSize = size };
-        return paint.MeasureText(text);
-#else
-        using var font = CreateFont(text, size);
-        return font.MeasureText(text);
-#endif
-    }
+    public float Measure(string text, float size, bool title = false)
+        => Runs(text, title).Sum(run => MeasureRun(run.Text, run.Typeface, size));
 
     /// <summary>
     /// Draws one line. Text wider than <paramref name="maxWidth"/> is cut
     /// with an ellipsis; with <paramref name="shrink"/> it first shrinks
     /// to as little as 70% of <paramref name="size"/>.
     /// <paramref name="appear"/> runs 0 to 1 and fades the line in while
-    /// it rises into place.
+    /// it rises into place. <paramref name="title"/> picks the display
+    /// font over the text font.
     /// </summary>
     public void Text(
         SKCanvas canvas,
@@ -69,26 +64,27 @@ internal sealed class RewindArt : IDisposable
         float appear = 1f,
         RewindAlign align = RewindAlign.Left,
         float maxWidth = float.MaxValue,
-        bool shrink = false)
+        bool shrink = false,
+        bool title = false)
     {
         if (appear <= 0f || text.Length == 0)
         {
             return;
         }
 
-        var width = Measure(text, size);
+        var width = Measure(text, size, title);
         if (width > maxWidth)
         {
             if (shrink)
             {
                 size = Math.Max(size * 0.7f, size * 0.98f * maxWidth / width);
-                width = Measure(text, size);
+                width = Measure(text, size, title);
             }
 
             while (width > maxWidth && text.Length > 1)
             {
                 text = text[..^(text.EndsWith(Ellipsis, StringComparison.Ordinal) ? 2 : 1)].TrimEnd() + Ellipsis;
-                width = Measure(text, size);
+                width = Measure(text, size, title);
             }
         }
 
@@ -99,13 +95,17 @@ internal sealed class RewindArt : IDisposable
             _ => x,
         };
 
-        using var font = CreateFont(text, size);
         using var paint = new SKPaint
         {
             Color = color.WithAlpha((byte)(color.Alpha * appear)),
             IsAntialias = true,
         };
-        canvas.DrawText(text, left, baseline + ((1f - appear) * 40f), font, paint);
+        foreach (var (run, typeface) in Runs(text, title))
+        {
+            using var font = CreateFont(typeface, size);
+            canvas.DrawText(run, left, baseline + ((1f - appear) * 40f), font, paint);
+            left += MeasureRun(run, typeface, size);
+        }
     }
 
     /// <summary>
@@ -120,7 +120,8 @@ internal sealed class RewindArt : IDisposable
         float size,
         SKColor color,
         float appear = 1f,
-        RewindAlign align = RewindAlign.Center)
+        RewindAlign align = RewindAlign.Center,
+        bool title = false)
     {
         if (appear <= 0f)
         {
@@ -131,15 +132,15 @@ internal sealed class RewindArt : IDisposable
         var total = -tracking;
         foreach (var ch in text)
         {
-            total += Measure(ch.ToString(), size) + tracking;
+            total += Measure(ch.ToString(), size, title) + tracking;
         }
 
         var cursor = align == RewindAlign.Center ? centerX - (total / 2f) : centerX;
         foreach (var ch in text)
         {
             var glyph = ch.ToString();
-            Text(canvas, glyph, cursor, baseline, size, color, appear);
-            cursor += Measure(glyph, size) + tracking;
+            Text(canvas, glyph, cursor, baseline, size, color, appear, title: title);
+            cursor += Measure(glyph, size, title) + tracking;
         }
     }
 
@@ -246,21 +247,37 @@ internal sealed class RewindArt : IDisposable
         return image;
     }
 
-    private SKFont CreateFont(string text, float size) => new(TypefaceFor(text), size)
+    private static SKFont CreateFont(SKTypeface typeface, float size) => new(typeface, size)
     {
         Edging = SKFontEdging.Antialias,
         Subpixel = true,
     };
 
-    /// <summary>
-    /// The bundled font covers Latin, Greek and Cyrillic. A line with any
-    /// other script is drawn whole in a system font that has it, when the
-    /// host has one.
-    /// </summary>
-    private SKTypeface TypefaceFor(string text)
+    private static float MeasureRun(string run, SKTypeface typeface, float size)
     {
+#if NET8_0
+        using var paint = new SKPaint { Typeface = typeface, TextSize = size };
+        return paint.MeasureText(run);
+#else
+        using var font = CreateFont(typeface, size);
+        return font.MeasureText(run);
+#endif
+    }
+
+    /// <summary>
+    /// Splits a line into stretches that one font can draw. The display
+    /// font covers Latin; the text font adds Greek and Cyrillic; any
+    /// other character is drawn in a bold system font that has it, when
+    /// the host has one.
+    /// </summary>
+    private List<(string Text, SKTypeface Typeface)> Runs(string text, bool title)
+    {
+        var runs = new List<(string Text, SKTypeface Typeface)>();
+        var start = 0;
+        SKTypeface? current = null;
         for (var i = 0; i < text.Length; i++)
         {
+            var at = i;
             int codepoint = text[i];
             if (char.IsSurrogatePair(text, i))
             {
@@ -268,23 +285,49 @@ internal sealed class RewindArt : IDisposable
                 i++;
             }
 
-            if (_typeface.GetGlyph(codepoint) != 0)
+            var typeface = TypefaceFor(codepoint, current, title);
+            if (current is not null && !ReferenceEquals(typeface, current))
             {
-                continue;
+                runs.Add((text[start..at], current));
+                start = at;
             }
 
-            if (!_fallbacks.TryGetValue(codepoint, out var fallback))
-            {
-                fallback = SKFontManager.Default.MatchCharacter(codepoint);
-                _fallbacks[codepoint] = fallback;
-            }
-
-            if (fallback is not null)
-            {
-                return fallback;
-            }
+            current = typeface;
         }
 
-        return _typeface;
+        if (current is not null)
+        {
+            runs.Add((text[start..], current));
+        }
+
+        return runs;
+    }
+
+    private SKTypeface TypefaceFor(int codepoint, SKTypeface? current, bool title)
+    {
+        if (title && _title.GetGlyph(codepoint) != 0)
+        {
+            return _title;
+        }
+
+        if (_body.GetGlyph(codepoint) != 0)
+        {
+            return _body;
+        }
+
+        // Stay in the font already in use when it has the character, so
+        // one script is not split across several system fonts.
+        if (current is not null && current.GetGlyph(codepoint) != 0)
+        {
+            return current;
+        }
+
+        if (!_fallbacks.TryGetValue(codepoint, out var fallback))
+        {
+            fallback = SKFontManager.Default.MatchCharacter(null, SKFontStyle.Bold, null, codepoint);
+            _fallbacks[codepoint] = fallback;
+        }
+
+        return fallback ?? current ?? _body;
     }
 }

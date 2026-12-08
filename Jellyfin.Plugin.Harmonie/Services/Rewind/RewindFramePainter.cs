@@ -71,7 +71,7 @@ internal sealed class RewindFramePainter : IDisposable
             start += duration;
         }
 
-        Add(RewindSceneKind.Intro, 4.5);
+        Add(RewindSceneKind.Intro, 5.5);
         Add(RewindSceneKind.Minutes, 6.5);
         if (stats.TopArtists.Count > 0)
         {
@@ -190,9 +190,10 @@ internal sealed class RewindFramePainter : IDisposable
     }
 
     /// <summary>
-    /// Draws one scene. <paramref name="time"/> drives the scene's own
-    /// animations; <paramref name="clock"/> is the video time and keeps
-    /// the background moving while the content holds still.
+    /// Draws one scene. <paramref name="time"/> drives the scene's
+    /// entrance; <paramref name="clock"/> is the video time and drives
+    /// everything that keeps moving, so it goes on while the next scene
+    /// wipes over a scene whose entrance has finished.
     /// </summary>
     private void DrawScene(SKCanvas canvas, RewindScene scene, double time, double clock)
     {
@@ -202,7 +203,7 @@ internal sealed class RewindFramePainter : IDisposable
         switch (scene.Kind)
         {
             case RewindSceneKind.Intro:
-                DrawIntro(canvas, palette, time);
+                DrawIntro(canvas, palette, time, clock);
                 break;
             case RewindSceneKind.Minutes:
                 DrawMinutes(canvas, palette, time);
@@ -227,15 +228,26 @@ internal sealed class RewindFramePainter : IDisposable
         _art.Tracked(canvas, "HARMONIE", Center, Height - 80f, 30f, Faded(0.7f));
     }
 
-    private void Header(SKCanvas canvas, string text, double time)
-        => _art.Text(canvas, text, Margin, 330f, 84f, SKColors.White, Appear(time, 0.25), maxWidth: ContentWidth, shrink: true);
+    private void Header(SKCanvas canvas, string text, double time, bool centered = false)
+        => _art.Text(
+            canvas,
+            text,
+            centered ? Center : Margin,
+            330f,
+            84f,
+            SKColors.White,
+            Appear(time, 0.25),
+            centered ? RewindAlign.Center : RewindAlign.Left,
+            ContentWidth,
+            shrink: true,
+            title: true);
 
-    private void DrawIntro(SKCanvas canvas, Palette palette, double time)
+    private void DrawIntro(SKCanvas canvas, Palette palette, double time, double clock)
     {
         const float RingY = 900f;
         for (var i = 0; i < 6; i++)
         {
-            var radius = 210f + (i * 115f) + (float)(22 * Math.Sin((time * 1.4) + (i * 0.9)));
+            var radius = 210f + (i * 115f) + (float)(22 * Math.Sin((clock * 1.4) + (i * 0.9)));
             using var ring = new SKPaint
             {
                 IsAntialias = true,
@@ -246,7 +258,7 @@ internal sealed class RewindFramePainter : IDisposable
             canvas.DrawCircle(Center, RingY, radius, ring);
         }
 
-        _art.Tracked(canvas, "REWIND", Center, 420f, 54f, SKColors.White, Appear(time, 0.2));
+        _art.Tracked(canvas, "REWIND", Center, 420f, 54f, SKColors.White, Appear(time, 0.2), title: true);
         _art.Text(
             canvas,
             _stats.Year.ToString(CultureInfo.InvariantCulture),
@@ -257,7 +269,8 @@ internal sealed class RewindFramePainter : IDisposable
             Appear(time, 0.45, 0.8),
             RewindAlign.Center,
             ContentWidth,
-            shrink: true);
+            shrink: true,
+            title: true);
         _art.Text(
             canvas,
             $"{Possessive.Format(_stats.UserName)} year in music",
@@ -268,17 +281,19 @@ internal sealed class RewindFramePainter : IDisposable
             Appear(time, 1.0),
             RewindAlign.Center,
             ContentWidth,
-            shrink: true);
+            shrink: true,
+            title: true);
+        _art.Text(canvas, _stats.SinceText.Trim(), Center, 1345f, 52f, Faded(0.78f), Appear(time, 1.3), RewindAlign.Center);
     }
 
     private void DrawMinutes(SKCanvas canvas, Palette palette, double time)
     {
-        _art.Text(canvas, "You listened for", Center, 620f, 84f, SKColors.White, Appear(time, 0.3), RewindAlign.Center);
+        _art.Text(canvas, "You listened for", Center, 620f, 84f, SKColors.White, Appear(time, 0.3), RewindAlign.Center, title: true);
 
         // Sized for the final number so the digits do not jump while
         // the count runs up.
         var final = Number(_stats.Minutes);
-        var size = Math.Min(360f, 360f * ContentWidth / _art.Measure(final, 360f));
+        var size = Math.Min(360f, 360f * ContentWidth / _art.Measure(final, 360f, title: true));
         var counted = (long)(_stats.Minutes * Appear(time, 0.7, 2.0));
         _art.Text(
             canvas,
@@ -288,8 +303,10 @@ internal sealed class RewindFramePainter : IDisposable
             size,
             palette.Accent,
             Appear(time, 0.6, 0.4),
-            RewindAlign.Center);
-        _art.Text(canvas, "minutes", Center, 1180f, 120f, SKColors.White, Appear(time, 0.9), RewindAlign.Center);
+            RewindAlign.Center,
+            title: true);
+        _art.Text(canvas, "minutes", Center, 1180f, 120f, SKColors.White, Appear(time, 0.9), RewindAlign.Center, title: true);
+        _art.Text(canvas, _stats.SinceText.Trim(), Center, 1275f, 58f, Faded(0.92f), Appear(time, 1.1), RewindAlign.Center);
 
         var hours = _stats.Minutes / 60.0;
         if (hours >= 2)
@@ -324,7 +341,7 @@ internal sealed class RewindFramePainter : IDisposable
 
     private void DrawArtists(SKCanvas canvas, Palette palette, double time)
     {
-        Header(canvas, "Your top artists", time);
+        Header(canvas, "Your top artists", time, centered: true);
 
         const int HeroSize = 420;
         const float HeroTop = 470f;
@@ -427,7 +444,8 @@ internal sealed class RewindFramePainter : IDisposable
                 130f,
                 palette.Accent,
                 Appear(time, 2.4),
-                RewindAlign.Center);
+                RewindAlign.Center,
+                title: true);
         }
     }
 
@@ -476,7 +494,8 @@ internal sealed class RewindFramePainter : IDisposable
             Appear(time, 1.9),
             RewindAlign.Center,
             ContentWidth,
-            shrink: true);
+            shrink: true,
+            title: true);
         _art.Text(canvas, $"{Number(peak)} minutes", Center, 1650f, 52f, palette.Accent, Appear(time, 2.2), RewindAlign.Center);
     }
 
@@ -487,7 +506,7 @@ internal sealed class RewindFramePainter : IDisposable
 
         _art.Text(
             canvas,
-            $"{Possessive.Format(_stats.UserName)} year",
+            $"{Possessive.Format(_stats.UserName)} year{_stats.SinceText}",
             Margin,
             210f,
             48f,
@@ -502,7 +521,8 @@ internal sealed class RewindFramePainter : IDisposable
             124f,
             palette.Accent,
             Appear(time, 0.3),
-            maxWidth: ContentWidth);
+            maxWidth: ContentWidth,
+            title: true);
 
         const int Cover = 164;
         for (var i = 0; i < Math.Min(ListSize, _stats.TopTracks.Count); i++)
@@ -542,7 +562,7 @@ internal sealed class RewindFramePainter : IDisposable
 
         var metricAppear = Appear(time, 2.0);
         _art.Tracked(canvas, "MINUTES LISTENED", Margin, 1270f, 30f, Faded(0.6f), metricAppear, RewindAlign.Left);
-        _art.Text(canvas, Number(_stats.Minutes), Margin, 1390f, 112f, palette.Accent, metricAppear, maxWidth: ColumnWidth);
+        _art.Text(canvas, Number(_stats.Minutes), Margin, 1390f, 112f, palette.Accent, metricAppear, maxWidth: ColumnWidth, title: true);
 
         if (_stats.Sound is { Styles.Count: > 0 } sound)
         {
@@ -552,9 +572,9 @@ internal sealed class RewindFramePainter : IDisposable
 
         var countAppear = Appear(time, 2.3);
         _art.Tracked(canvas, "PLAYS", Margin, 1510f, 30f, Faded(0.6f), countAppear, RewindAlign.Left);
-        _art.Text(canvas, Number(_stats.Plays), Margin, 1610f, 84f, SKColors.White, countAppear, maxWidth: ColumnWidth);
+        _art.Text(canvas, Number(_stats.Plays), Margin, 1610f, 84f, SKColors.White, countAppear, maxWidth: ColumnWidth, title: true);
         _art.Tracked(canvas, "TRACKS", RightColumn, 1510f, 30f, Faded(0.6f), countAppear, RewindAlign.Left);
-        _art.Text(canvas, Number(_stats.DistinctTracks), RightColumn, 1610f, 84f, SKColors.White, countAppear, maxWidth: ColumnWidth);
+        _art.Text(canvas, Number(_stats.DistinctTracks), RightColumn, 1610f, 84f, SKColors.White, countAppear, maxWidth: ColumnWidth, title: true);
     }
 
     private sealed class Palette

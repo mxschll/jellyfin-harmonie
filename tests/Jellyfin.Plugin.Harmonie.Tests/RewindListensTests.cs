@@ -72,6 +72,19 @@ public sealed class RewindListensTests : IDisposable
             listens.Select(listen => listen.ListenTicks));
     }
 
+    [Fact]
+    public void First_listen_is_the_users_earliest_in_any_year()
+    {
+        var store = CreateStore();
+        var first = DateTimeOffset.Parse("2025-10-03T19:00:00Z");
+        store.RecordPlayback(JellyfinFakes.Play(_userId, Guid.NewGuid(), DateTimeOffset.Parse("2026-06-15T18:00:00Z")));
+        store.RecordPlayback(JellyfinFakes.Play(_userId, Guid.NewGuid(), first));
+        store.RecordPlayback(JellyfinFakes.Play(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.Parse("2024-01-01T00:00:00Z")));
+
+        Assert.Equal(first, store.GetFirstListenUtc(_userId));
+        Assert.Null(store.GetFirstListenUtc(Guid.NewGuid()));
+    }
+
     private ListeningActivityStore CreateStore()
         => new(new HarmonieDatabase(Path.Combine(_directory, "jellyfin-harmonie.db")));
 }

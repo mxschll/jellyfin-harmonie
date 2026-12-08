@@ -155,7 +155,7 @@ public class RewindPlaylistService
 
         var year = stats.Year.ToString(CultureInfo.InvariantCulture);
         var overview =
-            $"Your {year} in music: {Number(stats.Minutes)} minutes, {Number(stats.Plays)} plays, "
+            $"Your {year} in music{stats.SinceText}: {Number(stats.Minutes)} minutes, {Number(stats.Plays)} plays, "
             + $"{Number(stats.DistinctTracks)} tracks and {Number(stats.DistinctArtists)} artists.";
         if (videoToken is null)
         {
@@ -201,28 +201,33 @@ public class RewindPlaylistService
     /// tracks, each weighted by its play count. Returns null when no
     /// track carries a style.
     /// </summary>
-    internal static RewindSound? BuildSound(IReadOnlyList<(long Plays, ResolvedTrack Track)> tracks)
+    internal static RewindSound? BuildSound(IReadOnlyList<(RewindTrack Track, ResolvedTrack Analysis)> tracks)
     {
+        // harmonie labels are "Genre---Style"; the style alone reads
+        // better on screen.
+        static string StyleName(StyleScore score)
+        {
+            var separator = score.Style.IndexOf("---", StringComparison.Ordinal);
+            return separator >= 0 ? score.Style[(separator + 3)..] : score.Style;
+        }
+
         var styleWeights = new Dictionary<string, double>(StringComparer.Ordinal);
         double totalPlays = 0;
         double bpmSum = 0;
         double bpmPlays = 0;
-        foreach (var (plays, track) in tracks)
+        foreach (var (track, analysis) in tracks)
         {
-            totalPlays += plays;
-            foreach (var score in track.Styles)
+            totalPlays += track.Plays;
+            foreach (var score in analysis.Styles)
             {
-                // harmonie labels are "Genre---Style"; the style alone
-                // reads better on screen.
-                var separator = score.Style.IndexOf("---", StringComparison.Ordinal);
-                var name = separator >= 0 ? score.Style[(separator + 3)..] : score.Style;
-                styleWeights[name] = styleWeights.GetValueOrDefault(name) + (plays * score.Probability);
+                var name = StyleName(score);
+                styleWeights[name] = styleWeights.GetValueOrDefault(name) + (track.Plays * score.Probability);
             }
 
-            if (track.Bpm is > 0)
+            if (analysis.Bpm is > 0)
             {
-                bpmSum += plays * track.Bpm.Value;
-                bpmPlays += plays;
+                bpmSum += track.Plays * analysis.Bpm.Value;
+                bpmPlays += track.Plays;
             }
         }
 
@@ -232,9 +237,25 @@ public class RewindPlaylistService
             .Take(5)
             .Select(entry => new RewindStyle(entry.Key, entry.Value / totalPlays))
             .ToList();
-        return styles.Count == 0
-            ? null
-            : new RewindSound(styles, bpmPlays > 0 ? bpmSum / bpmPlays : null);
+        if (styles.Count == 0)
+        {
+            return null;
+        }
+
+        var topStyleTrackIds = tracks
+            .Select(entry => new
+            {
+                entry.Track.ItemId,
+                Probability = entry.Analysis.Styles
+                    .Where(score => StyleName(score) == styles[0].Name)
+                    .Sum(score => score.Probability),
+            })
+            .Where(entry => entry.Probability > 0)
+            .OrderByDescending(entry => entry.Probability)
+            .Take(5)
+            .Select(entry => entry.ItemId)
+            .ToList();
+        return new RewindSound(styles, bpmPlays > 0 ? bpmSum / bpmPlays : null, topStyleTrackIds);
     }
 
     private static string NewVideoToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -268,7 +289,8 @@ public class RewindPlaylistService
             _store.GetRewindListens(user.Id, from, to),
             Describe,
             name => PrimaryImagePath(_libraryManager.GetArtist(name)),
-            zone);
+            zone,
+            _store.GetFirstListenUtc(user.Id));
         if (stats.DistinctTracks < MinimumTracksToCreate)
         {
             _logger.LogInformation(
@@ -350,7 +372,7 @@ public class RewindPlaylistService
     private async Task<RewindSound?> BuildSoundAsync(RewindStats stats, PluginConfiguration config, CancellationToken ct)
     {
         var pathMapper = new PathMapper(config.PathMappings);
-        var resolved = new List<(long Plays, ResolvedTrack Track)>();
+        var resolved = new List<(RewindTrack Track, ResolvedTrack Analysis)>();
         try
         {
             foreach (var track in stats.TopTracks.Take(SoundSampleSize))
@@ -364,7 +386,7 @@ public class RewindPlaylistService
                 var hit = await _client.ResolveAsync(path, artist, album, title, ct).ConfigureAwait(false);
                 if (hit is not null)
                 {
-                    resolved.Add((track.Plays, hit));
+                    resolved.Add((track, hit));
                 }
             }
         }

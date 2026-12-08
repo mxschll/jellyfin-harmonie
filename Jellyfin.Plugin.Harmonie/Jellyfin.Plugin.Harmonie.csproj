@@ -62,6 +62,8 @@
     <EmbeddedResource Include="Configuration\statusPage.html" LogicalName="Jellyfin.Plugin.Harmonie.Configuration.statusPage.html" />
     <None Remove="Resources\Inter-Bold.ttf" />
     <EmbeddedResource Include="Resources\Inter-Bold.ttf" LogicalName="Jellyfin.Plugin.Harmonie.Resources.Inter-Bold.ttf" />
+    <None Remove="Resources\BricolageGrotesque96pt-ExtraBold.ttf" />
+    <EmbeddedResource Include="Resources\BricolageGrotesque96pt-ExtraBold.ttf" LogicalName="Jellyfin.Plugin.Harmonie.Resources.BricolageGrotesque96pt-ExtraBold.ttf" />
   </ItemGroup>
 
   <!--

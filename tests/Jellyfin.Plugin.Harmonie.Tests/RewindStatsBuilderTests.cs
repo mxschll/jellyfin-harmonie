@@ -102,22 +102,60 @@ public sealed class RewindStatsBuilderTests
         Assert.Equal(new long[] { 0, 0, 4, 0, 0, 0, 0, 5, 0, 0, 0, 0 }, stats.MinutesByMonth);
     }
 
+    [Fact]
+    public void Peak_month_tracks_are_the_most_played_in_the_month_with_the_most_listening()
+    {
+        var listens = new List<RewindListen>();
+
+        // Roygbiv leads the year, but August has the most listening and
+        // belongs to Tha, then Xtal.
+        listens.AddRange(Plays(Roygbiv, times: 6, minutesEach: 2, month: 3));
+        listens.AddRange(Plays(Tha, times: 3, minutesEach: 9, month: 8));
+        listens.AddRange(Plays(Xtal, times: 2, minutesEach: 5, month: 8));
+        listens.AddRange(Plays(Roygbiv, times: 1, minutesEach: 2, month: 8, counted: false));
+
+        var stats = Build(listens);
+
+        Assert.Equal("Roygbiv", stats.TopTracks[0].Title);
+        Assert.Equal(new[] { Tha, Xtal }, stats.PeakMonthTrackIds);
+    }
+
+    [Theory]
+    [InlineData("2026-10-03T19:00:00Z", 10)] // recording began in October
+    [InlineData("2026-01-20T19:00:00Z", null)] // January counts as the whole year
+    [InlineData("2025-06-01T19:00:00Z", null)] // recorded since the year before
+    public void A_year_recorded_from_a_later_month_names_that_month(string firstListen, int? expected)
+    {
+        var stats = Build(
+            Plays(Xtal, times: 1, minutesEach: 5, month: 11).ToList(),
+            firstListenUtc: DateTimeOffset.Parse(firstListen));
+
+        Assert.Equal(expected, stats.SinceMonth);
+    }
+
     private static RewindStats Build(
         IReadOnlyList<RewindListen> listens,
         Func<string, string?>? artistImage = null,
-        TimeZoneInfo? timeZone = null)
+        TimeZoneInfo? timeZone = null,
+        DateTimeOffset? firstListenUtc = null)
         => RewindStatsBuilder.Build(
             2026,
             "max",
             listens,
             id => Library.GetValueOrDefault(id),
             artistImage ?? (_ => null),
-            timeZone ?? TimeZoneInfo.Utc);
+            timeZone ?? TimeZoneInfo.Utc,
+            firstListenUtc ?? DateTimeOffset.Parse("2025-03-01T08:00:00Z"));
 
-    private static IEnumerable<RewindListen> Plays(Guid itemId, int times, int minutesEach, bool counted = true)
+    private static IEnumerable<RewindListen> Plays(
+        Guid itemId,
+        int times,
+        int minutesEach,
+        bool counted = true,
+        int month = 5)
         => Enumerable.Range(0, times).Select(i => new RewindListen(
             itemId,
-            DateTimeOffset.Parse("2026-05-01T10:00:00Z").AddHours(i),
+            new DateTimeOffset(2026, month, 1, 10, 0, 0, TimeSpan.Zero).AddHours(i),
             TimeSpan.FromMinutes(minutesEach).Ticks,
             counted));
 }

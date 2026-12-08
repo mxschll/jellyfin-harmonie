@@ -33,11 +33,16 @@ internal static class RewindVideoEncoder
     private const double CrossfadeSeconds = 1.5;
 
     /// <summary>
-    /// Picks one clip per scene from the top tracks whose files exist:
-    /// the top track under the tracks scene, a track by the top artist
-    /// under the artists scene, the rest in rank order. Every clip but
-    /// the last runs one crossfade longer than its scene. Returns an
-    /// empty list when no track has a readable file.
+    /// Picks one clip per scene so the music is what the scene is about:
+    /// the top track under the tracks scene, the top artist's next track
+    /// under the artists scene, the track that sounds most like the top
+    /// style under the sound scene, the peak month's most-played track
+    /// under the months scene, and a later part of the top track under
+    /// the summary. Other scenes take the remaining top tracks in rank
+    /// order. Only tracks whose files exist are used, and no track is
+    /// picked twice while unused ones remain. Every clip but the last
+    /// runs one crossfade longer than its scene. Returns an empty list
+    /// when no track has a readable file.
     /// </summary>
     public static IReadOnlyList<RewindAudioClip> PlanAudio(RewindStats stats, IReadOnlyList<RewindScene> scenes)
     {
@@ -49,33 +54,42 @@ internal static class RewindVideoEncoder
             return Array.Empty<RewindAudioClip>();
         }
 
-        var chosen = new RewindTrack?[scenes.Count];
+        var chosen = new Dictionary<RewindSceneKind, RewindTrack>();
         var unused = new List<RewindTrack>(playable);
 
-        void Assign(RewindSceneKind kind, Func<RewindTrack, bool> wanted)
+        void Choose(RewindSceneKind kind, IEnumerable<RewindTrack> candidates)
         {
-            var index = scenes.ToList().FindIndex(scene => scene.Kind == kind);
-            var track = unused.FirstOrDefault(wanted);
-            if (index >= 0 && track is not null)
+            var track = candidates.FirstOrDefault(unused.Contains);
+            if (track is not null && scenes.Any(scene => scene.Kind == kind))
             {
-                chosen[index] = track;
+                chosen[kind] = track;
                 unused.Remove(track);
             }
         }
 
-        Assign(RewindSceneKind.Tracks, _ => true);
-        if (stats.TopArtists.Count > 0)
-        {
-            Assign(
-                RewindSceneKind.Artists,
-                track => string.Equals(track.Artist, stats.TopArtists[0].Name, StringComparison.OrdinalIgnoreCase));
-        }
+        IEnumerable<RewindTrack> ById(IReadOnlyList<Guid>? ids)
+            => (ids ?? Array.Empty<Guid>()).SelectMany(id => playable.Where(track => track.ItemId == id));
+
+        Choose(RewindSceneKind.Tracks, playable);
+        Choose(
+            RewindSceneKind.Artists,
+            playable.Where(track => stats.TopArtists.Count > 0
+                && string.Equals(track.Artist, stats.TopArtists[0].Name, StringComparison.OrdinalIgnoreCase)));
+        Choose(RewindSceneKind.Sound, ById(stats.Sound?.TopStyleTrackIds));
+        Choose(RewindSceneKind.Months, ById(stats.PeakMonthTrackIds));
 
         var clips = new List<RewindAudioClip>(scenes.Count);
         for (var i = 0; i < scenes.Count; i++)
         {
-            var track = chosen[i];
-            if (track is null)
+            // A third of the way in, most tracks are past their intro.
+            var position = 0.35;
+            if (scenes[i].Kind == RewindSceneKind.Summary)
+            {
+                chosen[RewindSceneKind.Summary] = playable[0];
+                position = 0.65;
+            }
+
+            if (!chosen.TryGetValue(scenes[i].Kind, out var track))
             {
                 if (unused.Count == 0)
                 {
@@ -87,10 +101,8 @@ internal static class RewindVideoEncoder
             }
 
             var length = scenes[i].Duration + (i < scenes.Count - 1 ? CrossfadeSeconds : 0);
-
-            // A third of the way in, most tracks are past their intro.
             var start = track.DurationSeconds is { } duration
-                ? Math.Clamp(duration * 0.35, 0, Math.Max(0, duration - length - 1))
+                ? Math.Clamp(duration * position, 0, Math.Max(0, duration - length - 1))
                 : 0;
             clips.Add(new RewindAudioClip(track.AudioPath!, start, length));
         }

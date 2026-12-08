@@ -28,7 +28,7 @@ public sealed class CoverPainter
     // need its own ladder.
     private static readonly float[] TitleSizesSquare = { 220f, 180f, 150f, 120f, 96f, 76f };
 
-    private readonly Lazy<SKTypeface> _typeface = new(LoadEmbeddedTypeface);
+    private readonly Lazy<SKTypeface> _typeface = new(() => LoadEmbeddedTypeface("Inter-Bold.ttf"));
 
     /// <summary>
     /// Renders a 1024×1024 primary cover. Returns PNG bytes.
@@ -537,20 +537,22 @@ public sealed class CoverPainter
         }
     }
 
-    internal static SKTypeface LoadEmbeddedTypeface()
+    /// <summary>
+    /// Loads one of the OFL-licensed fonts bundled under Resources.
+    /// </summary>
+    internal static SKTypeface LoadEmbeddedTypeface(string fileName)
     {
-        // Bundled OFL-licensed Inter Bold. Loaded once and cached.
         var assembly = Assembly.GetExecutingAssembly();
-        var resourceName = assembly.GetName().Name + ".Resources.Inter-Bold.ttf";
+        var resourceName = assembly.GetName().Name + ".Resources." + fileName;
         using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException(
-                "Embedded font Inter-Bold.ttf is missing.");
+                $"Embedded font {fileName} is missing.");
 
         using var ms = new MemoryStream();
         stream.CopyTo(ms);
         ms.Position = 0;
         return SKTypeface.FromStream(ms)
             ?? throw new InvalidOperationException(
-                "SkiaSharp could not parse the embedded Inter-Bold font.");
+                $"SkiaSharp could not parse the embedded font {fileName}.");
     }
 }
