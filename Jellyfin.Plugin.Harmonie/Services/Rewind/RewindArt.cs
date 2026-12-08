@@ -118,7 +118,8 @@ internal sealed class RewindArt : IDisposable
 
     /// <summary>
     /// Draws capitals with extra letter spacing, centred on
-    /// <paramref name="centerX"/> or starting at it.
+    /// <paramref name="centerX"/> or starting at it. Text wider than
+    /// <paramref name="maxWidth"/> is drawn smaller so that it fits.
     /// </summary>
     public void Tracked(
         SKCanvas canvas,
@@ -129,19 +130,26 @@ internal sealed class RewindArt : IDisposable
         SKColor color,
         float appear = 1f,
         RewindAlign align = RewindAlign.Center,
-        bool title = false)
+        bool title = false,
+        float maxWidth = float.MaxValue)
     {
         if (appear <= 0f)
         {
             return;
         }
 
-        var tracking = size * 0.18f;
-        var total = -tracking;
-        foreach (var ch in text)
+        float Width(float atSize) => text.Sum(ch => Measure(ch.ToString(), atSize, title) + (atSize * 0.18f)) - (atSize * 0.18f);
+
+        var total = Width(size);
+        if (total > maxWidth)
         {
-            total += Measure(ch.ToString(), size, title) + tracking;
+            // Glyphs and spacing both grow with the size, so the width
+            // scales with it.
+            size *= maxWidth / total;
+            total = Width(size);
         }
+
+        var tracking = size * 0.18f;
 
         var cursor = align == RewindAlign.Center ? centerX - (total / 2f) : centerX;
         foreach (var ch in text)

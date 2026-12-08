@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Drawing;
@@ -32,15 +33,18 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
 {
     private readonly CoverPainter _painter;
     private readonly StylePlaylistStateStore _styleStore;
+    private readonly IUserManager _userManager;
     private readonly ILogger<HarmoniePlaylistImageProvider> _logger;
 
     public HarmoniePlaylistImageProvider(
         CoverPainter painter,
         StylePlaylistStateStore styleStore,
+        IUserManager userManager,
         ILogger<HarmoniePlaylistImageProvider> logger)
     {
         _painter = painter;
         _styleStore = styleStore;
+        _userManager = userManager;
         _logger = logger;
     }
 
@@ -99,7 +103,7 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
                 {
                     CoverKind.PersonalMix => _painter.RenderPersonalMix(spec.Title, spec.Badge, spec.Color),
                     CoverKind.OnRepeat => _painter.RenderOnRepeat(spec.Badge, spec.Color),
-                    CoverKind.Rewind => _painter.RenderRewind(spec.Title, spec.Badge, spec.Color),
+                    CoverKind.Rewind => _painter.RenderRewind(spec.Title, spec.Owner, spec.Badge),
                     _ => _painter.RenderPrimary(spec.Title, spec.Badge, spec.Color),
                 },
                 ImageType.Backdrop => _painter.RenderBackdrop(spec.Color),
@@ -174,7 +178,8 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
                 Title: rewind.Year.ToString(CultureInfo.InvariantCulture),
                 Badge: "AUTO",
                 Color: new SKColor(0x4A, 0x1F, 0xB8),
-                Kind: CoverKind.Rewind);
+                Kind: CoverKind.Rewind,
+                Owner: _userManager.GetUserById(playlist.OwnerUserId)?.Username ?? string.Empty);
         }
 
         // Title-prefixed playlists go through the parser so we honour
@@ -218,5 +223,5 @@ public class HarmoniePlaylistImageProvider : IDynamicImageProvider
         return idx >= 0 ? name[(idx + 1)..].Trim() : name;
     }
 
-    private sealed record CoverSpec(string Title, string Badge, SKColor Color, CoverKind Kind);
+    private sealed record CoverSpec(string Title, string Badge, SKColor Color, CoverKind Kind, string Owner = "");
 }

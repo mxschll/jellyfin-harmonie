@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Jellyfin.Plugin.Harmonie.Services.Cover;
 using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using SkiaSharp;
 
 // Usage: RewindPreview <music-folder> <output.mp4> [frames-folder] [since-month]
 // Reads tags and embedded covers from up to 40 tracks in the folder,
 // invents a year of listening for them, and renders the Rewind video.
-// With a frames folder it also writes one PNG per scene. A since-month
+// With a frames folder it also writes one PNG per scene and the playlist
+// cover. A since-month
 // (2 to 12) previews a Rewind that starts part way through the year.
 
 if (args.Length < 2)
@@ -88,6 +90,7 @@ var stats = new RewindStats(
 if (framesFolder is not null)
 {
     Directory.CreateDirectory(framesFolder);
+    File.WriteAllBytes(Path.Combine(framesFolder, "cover.png"), new CoverPainter().RenderRewind("2026", Environment.UserName, "AUTO"));
     using var painter = new RewindFramePainter(stats);
     var info = new SKImageInfo(RewindFramePainter.Width, RewindFramePainter.Height);
     using var surface = SKSurface.Create(info);

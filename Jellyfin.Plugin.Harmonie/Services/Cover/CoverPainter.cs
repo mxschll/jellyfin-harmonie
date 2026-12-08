@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using Jellyfin.Plugin.Harmonie.Services.Rewind;
 using SkiaSharp;
 
 namespace Jellyfin.Plugin.Harmonie.Services.Cover;
@@ -60,14 +61,91 @@ public sealed class CoverPainter
     /// supertitle.
     /// </summary>
     public byte[] RenderPersonalMix(string styleLabel, string badge, SKColor baseColor)
-        => RenderStacked("Personal Mix", styleLabel, badge, baseColor);
+    {
+        var (top, bottom) = CoverPalette.Gradient(baseColor);
+
+        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+
+        DrawBackground(canvas, top, bottom, info.Width, info.Height);
+        DrawBadge(canvas, badge);
+        DrawStackedTitle(canvas, "Personal Mix", styleLabel, info.Width, info.Height);
+        DrawWordmark(canvas, info.Width, info.Height);
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
+        return data.ToArray();
+    }
 
     /// <summary>
-    /// Renders a 1024×1024 primary cover for a Rewind playlist: "Rewind"
-    /// small at top, the year big underneath.
+    /// Renders a 1024×1024 primary cover for a Rewind playlist in the
+    /// look of the Rewind video's opening: "{user}'s Rewind" over the
+    /// year in the display font, on rings and a deep violet ground. An
+    /// empty <paramref name="userName"/> leaves the name out.
     /// </summary>
-    public byte[] RenderRewind(string year, string badge, SKColor baseColor)
-        => RenderStacked("Rewind", year, badge, baseColor);
+    public byte[] RenderRewind(string year, string userName, string badge)
+    {
+        const float Center = 512f;
+        const float RingY = 540f;
+        var accent = new SKColor(0xC6, 0xFF, 0x3D);
+
+        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+
+        DrawBackground(canvas, new SKColor(0x4A, 0x10, 0xC0), new SKColor(0x10, 0x00, 0x2B), info.Width, info.Height);
+        DrawGlow(canvas, new SKPoint(860f, 240f), 640f, new SKColor(0xF7, 0x25, 0x85).WithAlpha(0x80));
+        DrawGlow(canvas, new SKPoint(120f, 900f), 560f, accent.WithAlpha(0x30));
+
+        for (var i = 0; i < 6; i++)
+        {
+            using var ring = new SKPaint
+            {
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 6f,
+                Color = accent.WithAlpha((byte)(0x66 - (i * 14))),
+            };
+            canvas.DrawCircle(Center, RingY, 190f + (i * 105f), ring);
+        }
+
+        using (var art = new RewindArt())
+        {
+            var label = string.IsNullOrWhiteSpace(userName)
+                ? "REWIND"
+                : $"{Possessive.Format(userName)} Rewind".ToUpperInvariant();
+            art.Tracked(
+                canvas,
+                label,
+                Center,
+                330f,
+                64f,
+                SKColors.White,
+                title: true,
+                maxWidth: info.Width - (Margin * 2));
+            art.Text(
+                canvas,
+                year,
+                Center,
+                RingY + 140f,
+                390f,
+                accent,
+                align: RewindAlign.Center,
+                maxWidth: info.Width - (Margin * 2),
+                shrink: true,
+                title: true);
+        }
+
+        DrawBadge(canvas, badge);
+        DrawWordmark(canvas, info.Width, info.Height);
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
+        return data.ToArray();
+    }
 
     /// <summary>
     /// Renders a 1024×1024 primary cover for an On Repeat playlist: a
@@ -110,25 +188,6 @@ public sealed class CoverPainter
             DrawText(canvas, paint, Title, (info.Width - w) / 2f, baseline, TitleSize);
         }
 
-        DrawWordmark(canvas, info.Width, info.Height);
-
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 95);
-        return data.ToArray();
-    }
-
-    private byte[] RenderStacked(string superTitle, string mainTitle, string badge, SKColor baseColor)
-    {
-        var (top, bottom) = CoverPalette.Gradient(baseColor);
-
-        var info = new SKImageInfo(1024, 1024, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var surface = SKSurface.Create(info);
-        var canvas = surface.Canvas;
-        canvas.Clear(SKColors.Black);
-
-        DrawBackground(canvas, top, bottom, info.Width, info.Height);
-        DrawBadge(canvas, badge);
-        DrawStackedTitle(canvas, superTitle, mainTitle, info.Width, info.Height);
         DrawWordmark(canvas, info.Width, info.Height);
 
         using var image = surface.Snapshot();
@@ -232,6 +291,21 @@ public sealed class CoverPainter
             IsAntialias = true,
         };
         canvas.DrawRect(new SKRect(0, 0, width, height), paint);
+    }
+
+    private static void DrawGlow(SKCanvas canvas, SKPoint center, float radius, SKColor color)
+    {
+        using var paint = new SKPaint
+        {
+            Shader = SKShader.CreateRadialGradient(
+                center,
+                radius,
+                new[] { color, color.WithAlpha(0) },
+                GradientPositions,
+                SKShaderTileMode.Clamp),
+            IsAntialias = true,
+        };
+        canvas.DrawCircle(center, radius, paint);
     }
 
     private void DrawBadge(SKCanvas canvas, string label)
