@@ -141,7 +141,7 @@ jobs:
 
       - name: Install git-cliff
         if: steps.decide.outputs.skip == 'false'
-        uses: taiki-e/install-action@v2.90.11
+        uses: taiki-e/install-action@v2.91.12
         with:
           tool: git-cliff
 
